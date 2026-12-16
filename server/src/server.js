@@ -8,7 +8,8 @@ import { pool, closePool } from './config.js';
 import { criarToken, hashPassword, verificarToken, verifyPassword } from './security.js';
 import { processarFilaNotificacoes, recuperarNotificacoesInterrompidas } from './notifications.js';
 import {
-  CRITICIDADES, dataLocalMaisDias, diasDePrazo, imagemValida, itensQueBloqueiam, normalizarNomeSetor
+  assinaturaValida, CRITICIDADES, dataLocalMaisDias, diasDePrazo, imagemValida, itensQueBloqueiam,
+  normalizarNomeSetor
 } from './regras.js';
 
 // Render (e outras hospedagens) informam a porta em PORT; localmente vale API_PORT.
@@ -387,6 +388,11 @@ function tipoDoChecklist(body) {
   return (body.kind ?? body.tipo) === 'PRE_USO' ? 'PRE_USO' : 'INSPECAO';
 }
 
+// Checklist que só pode ser finalizado com a assinatura desenhada do responsável.
+function exigeAssinatura(body) {
+  return (body.require_signature ?? body.exigeAssinatura) === true;
+}
+
 api.get('/checklists', permitir(
   'RESPONDER_CHECKLIST', 'CADASTRAR_CHECKLIST', 'DASHBOARD_METAS', 'EDITAR_CHECKLIST', 'EXCLUIR_CHECKLIST'
 ), async (req, res) => {
@@ -395,7 +401,8 @@ api.get('/checklists', permitir(
     ? ''
     : (values.push(req.user.areas), 'WHERE UPPER(BTRIM(area)) = ANY($1::text[])');
   const { rows } = await pool.query(
-    `SELECT code, revision, description, area AS sector, monthly_inspection_goal, items, kind
+    `SELECT code, revision, description, area AS sector, monthly_inspection_goal, items, kind,
+            require_signature
      FROM checklists ${where} ORDER BY code`,
     values
   );
@@ -417,13 +424,14 @@ api.post('/checklists', permitir('CADASTRAR_CHECKLIST'), async (req, res) => {
     return res.status(403).json({ error: 'Sem permissão para cadastrar checklists em outra área.' });
   }
   const { rows } = await pool.query(
-    `INSERT INTO checklists (code, revision, description, area, monthly_inspection_goal, items, kind)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO checklists (code, revision, description, area, monthly_inspection_goal, items, kind,
+       require_signature)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      ON CONFLICT (code) DO NOTHING
-     RETURNING code, revision, description, area AS sector, monthly_inspection_goal, items, kind`,
+     RETURNING code, revision, description, area AS sector, monthly_inspection_goal, items, kind, require_signature`,
     [code, revision, description, area,
       Number(body.monthly_inspection_goal ?? body.metaInspecoesMensais) || 0, JSON.stringify(items),
-      tipoDoChecklist(body)]
+      tipoDoChecklist(body), exigeAssinatura(body)]
   );
   if (!rows[0]) return res.status(409).json({ error: 'Já existe um checklist com este código.' });
   res.status(201).json(rows[0]);
@@ -445,12 +453,13 @@ api.put('/checklists/:code', permitir('EDITAR_CHECKLIST'), async (req, res) => {
   const { rows } = await pool.query(
     `UPDATE checklists
      SET revision = $2, description = $3, area = $4, monthly_inspection_goal = $5,
-         items = $6, kind = $9, updated_at = NOW()
+         items = $6, kind = $9, require_signature = $10, updated_at = NOW()
      WHERE code = $1 AND ($7 = 'SUPERVISOR' OR UPPER(BTRIM(area)) = ANY($8::text[]))
-     RETURNING code, revision, description, area AS sector, monthly_inspection_goal, items, kind`,
+     RETURNING code, revision, description, area AS sector, monthly_inspection_goal, items, kind, require_signature`,
     [req.params.code, revision, description, area,
       Number(body.monthly_inspection_goal ?? body.metaInspecoesMensais) || 0,
-      JSON.stringify(items), req.user.access_level, req.user.areas, tipoDoChecklist(body)]
+      JSON.stringify(items), req.user.access_level, req.user.areas, tipoDoChecklist(body),
+      exigeAssinatura(body)]
   );
   if (!rows[0]) return res.status(404).json({ error: 'Checklist não encontrado para esta área.' });
   res.json(rows[0]);
@@ -476,7 +485,9 @@ api.get('/inspections', permitir('RESPONDER_CHECKLIST', 'DASHBOARD_METAS'), asyn
             inspections.checklist_revision AS revision, inspections.executed_at, inspections.area,
             inspections.responsible_name AS inspector, users.login AS inspector_login,
             inspections.responses AS answers, inspections.asset_id,
-            assets.tag AS asset_tag, assets.description AS asset_description
+            assets.tag AS asset_tag, assets.description AS asset_description,
+            inspections.signature_png IS NOT NULL AS has_signature, inspections.signed_at,
+            inspections.recorded_offline, inspections.created_at AS received_at
      FROM inspections
      LEFT JOIN app_users users ON users.id = inspections.responsible_user_id
      LEFT JOIN assets ON assets.id = inspections.asset_id
@@ -486,14 +497,62 @@ api.get('/inspections', permitir('RESPONDER_CHECKLIST', 'DASHBOARD_METAS'), asyn
   res.json(rows);
 });
 
+// Assinatura de uma inspeção (o histórico não traz a imagem, só has_signature).
+api.get('/inspections/:id/signature', permitir('RESPONDER_CHECKLIST', 'DASHBOARD_METAS'), async (req, res) => {
+  const values = [req.params.id];
+  const escopo = req.user.access_level === 'SUPERVISOR'
+    ? ''
+    : (values.push(req.user.areas), 'AND UPPER(BTRIM(area)) = ANY($2::text[])');
+  const { rows } = await pool.query(
+    `SELECT signature_png, signed_at, responsible_name FROM inspections WHERE id = $1 ${escopo}`,
+    values
+  );
+  if (!rows[0]?.signature_png) return res.status(404).json({ error: 'Inspeção sem assinatura.' });
+  res.json({ signature: rows[0].signature_png, signed_at: rows[0].signed_at, inspector: rows[0].responsible_name });
+});
+
+// Resposta de uma inspeção já gravada (reenvio da fila offline ou do botão gravar).
+async function inspecaoJaGravada(req, id) {
+  const { rows } = await pool.query(
+    `SELECT inspections.id, inspections.checklist_code, inspections.checklist_description AS description,
+            inspections.checklist_revision AS revision, inspections.executed_at,
+            inspections.responsible_name AS inspector, inspections.responses AS answers,
+            inspections.asset_id, inspections.responsible_user_id
+     FROM inspections WHERE id = $1`,
+    [id]
+  );
+  const inspecao = rows[0];
+  if (!inspecao) return null;
+  if (inspecao.responsible_user_id !== req.user.id) return { conflito: true };
+  delete inspecao.responsible_user_id;
+  let asset = null;
+  if (inspecao.asset_id) {
+    const resultado = await pool.query(`SELECT ${COLUNAS_EQUIPAMENTO} FROM assets WHERE id = $1`, [inspecao.asset_id]);
+    if (resultado.rows[0]) {
+      const bloqueioDestaInspecao = resultado.rows[0].blocked_inspection_id === id;
+      asset = { ...resultado.rows[0], blocked_now: bloqueioDestaInspecao, failed_items: [] };
+    }
+  }
+  return { ...inspecao, asset, already_saved: true };
+}
+
 api.post('/inspections', permitir('RESPONDER_CHECKLIST'), async (req, res) => {
   const body = req.body || {};
   if (!body.id || !body.checklist_code || !body.description || !body.executed_at ||
       !body.inspector || !Array.isArray(body.answers)) {
     return res.status(400).json({ error: 'Dados da inspeção incompletos ou inválidos.' });
   }
+  const executadaEm = new Date(body.executed_at);
+  if (Number.isNaN(executadaEm.getTime()) || executadaEm.getTime() > Date.now() + 10 * 60 * 1000) {
+    return res.status(400).json({ error: 'Data de execução da inspeção inválida.' });
+  }
+  // Idempotente: a fila offline pode reenviar a mesma inspeção depois de uma queda de conexão.
+  const existente = await inspecaoJaGravada(req, String(body.id));
+  if (existente?.conflito) return res.status(409).json({ error: 'Já existe outra inspeção com este identificador.' });
+  if (existente) return res.status(200).json(existente);
+
   const checklistResult = await pool.query(
-    `SELECT code, revision, description, area, items, kind
+    `SELECT code, revision, description, area, items, kind, require_signature
      FROM checklists
      WHERE code = $1 AND ($2 = 'SUPERVISOR' OR UPPER(BTRIM(area)) = ANY($3::text[]))`,
     [body.checklist_code, req.user.access_level, req.user.areas]
@@ -505,6 +564,17 @@ api.post('/inspections', permitir('RESPONDER_CHECKLIST'), async (req, res) => {
   if (checklist.kind === 'PRE_USO' && !assetId) {
     return res.status(400).json({ error: 'Checklist de pré-uso: informe o equipamento (leia o QR ou escolha na lista).' });
   }
+  let assinatura = null;
+  if (textoPreenchido(body.signature)) {
+    assinatura = assinaturaValida(body.signature);
+    if (!assinatura) return res.status(400).json({ error: 'Assinatura inválida: envie um PNG de até 200 KB.' });
+  }
+  if (checklist.require_signature && !assinatura) {
+    return res.status(400).json({ error: 'Este checklist exige a assinatura do responsável.' });
+  }
+  const assinadaEm = assinatura && body.signed_at && !Number.isNaN(new Date(body.signed_at).getTime())
+    ? new Date(body.signed_at).toISOString()
+    : (assinatura ? executadaEm.toISOString() : null);
 
   const client = await pool.connect();
   try {
@@ -527,13 +597,15 @@ api.post('/inspections', permitir('RESPONDER_CHECKLIST'), async (req, res) => {
     const { rows } = await client.query(
       `INSERT INTO inspections
          (id, checklist_code, checklist_description, checklist_revision, area, executed_at,
-          responsible_user_id, responsible_name, responses, asset_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          responsible_user_id, responsible_name, responses, asset_id,
+         signature_png, signed_at, recorded_offline)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
        RETURNING id, checklist_code, checklist_description AS description,
          checklist_revision AS revision, executed_at, responsible_name AS inspector,
          responses AS answers, asset_id`,
       [body.id, checklist.code, checklist.description, checklist.revision, checklist.area,
-        body.executed_at, req.user.id, body.inspector, JSON.stringify(body.answers), assetId]
+        executadaEm.toISOString(), req.user.id, body.inspector, JSON.stringify(body.answers), assetId,
+        assinatura, assinadaEm, body.offline === true]
     );
 
     // O servidor decide o bloqueio: itens marcados como "bloqueia o equipamento" e respondidos
@@ -1055,6 +1127,14 @@ api.post('/service-orders', permitir('ORDENS_SERVICO', 'RESPONDER_CHECKLIST'), a
   if (!area) return res.status(400).json({ error: ERRO_SETOR });
   if (!usuarioTemSetor(req.user, area)) {
     return res.status(403).json({ error: 'Sem permissão para abrir OS em outra área.' });
+  }
+  // Idempotente: a fila offline pode reenviar a mesma OS.
+  const osExistente = await pool.query('SELECT * FROM service_orders WHERE id = $1', [body.id]);
+  if (osExistente.rows[0]) {
+    if (!usuarioTemSetor(req.user, osExistente.rows[0].area)) {
+      return res.status(409).json({ error: 'Já existe outra OS com este identificador.' });
+    }
+    return res.status(200).json({ ...osExistente.rows[0], already_saved: true });
   }
   const managerResult = await pool.query(
     `SELECT id, name, email, whatsapp

@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, ViewChild, inject } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
@@ -17,6 +17,9 @@ import { descreverFaixa, possuiLimites, respostaNaoConforme } from '../../utils/
 import { Equipamento } from '../../models/equipamento.model';
 import { EquipamentoService } from '../../services/equipamento.service';
 import { LeitorQrComponent } from '../../components/leitor-qr/leitor-qr.component';
+import { AssinaturaComponent } from '../../components/assinatura/assinatura.component';
+import { FilaOfflineService } from '../../services/fila-offline.service';
+import { ehFalhaDeConexao } from '../../utils/offline';
 import { ChecklistStorageService } from '../../services/checklist-storage.service';
 import { CRITICIDADES, Checklist, Criticidade, GestorArea, HistoricoInspecao, ItemChecklist, SolicitacaoOs } from '../../models/checklist.model';
 import { OsPhotoStorageService } from '../../services/os-photo-storage.service';
@@ -36,6 +39,7 @@ import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
     ReactiveFormsModule,
     UppercaseInputDirective,
     LeitorQrComponent,
+    AssinaturaComponent,
     IonHeader, IonContent, IonFooter, IonSelect, IonSelectOption, 
     IonInput, IonRadio, IonRadioGroup, IonItem, IonToolbar, IonTitle,
     IonButtons, IonMenuButton, IonProgressBar, IonButton, IonIcon, IonSpinner, IonNote, IonLabel,
@@ -71,10 +75,15 @@ export class ResponderPage implements OnInit {
   private pdfService = inject(PdfService);
   private storageService = inject(ChecklistStorageService);
   private gestorOsStorage = inject(GestorOsStorageService);
-  private authService = inject(AuthService);
+  readonly authService = inject(AuthService);
   private setorService = inject(SetorService);
   private photoStorage = inject(OsPhotoStorageService);
   private equipamentoService = inject(EquipamentoService);
+  readonly fila = inject(FilaOfflineService);
+  @ViewChild(AssinaturaComponent) private quadroAssinatura?: AssinaturaComponent;
+  /** Assinatura desenhada nesta inspeção (PNG em data URL). */
+  assinaturaAtual: string | null = null;
+  private assinadaEm: string | null = null;
   readonly descreverFaixa = descreverFaixa;
   readonly possuiLimites = possuiLimites;
   /** Equipamentos dos setores do usuário (para checklists de pré-uso). */
@@ -128,6 +137,8 @@ export class ResponderPage implements OnInit {
     this.pdfService.gerarChecklistPdf(checklist, {
       ...this.dadosDoSetorParaPdf(checklist.setor),
       equipamento: this.descricaoEquipamento(this.equipamentoSelecionado),
+      assinatura: this.assinaturaAtual,
+      assinadaEm: this.assinadaEm ? new Date(this.assinadaEm).toLocaleString('pt-BR') : '',
       responsavel: normalizarTextoMaiusculo(usuario?.nome),
       matricula: normalizarTextoMaiusculo(usuario?.login),
       data: new Date().toLocaleDateString('pt-BR'),
@@ -305,6 +316,7 @@ export class ResponderPage implements OnInit {
   selecionarChecklistPelaPesquisa(codigo: string) {
     this.checklistSelecionado = codigo;
     this.equipamentoSelecionadoId = null;
+    this.limparAssinatura();
     this.construirFormularioExecucao();
     this.fecharPesquisa();
   }
@@ -353,7 +365,19 @@ export class ResponderPage implements OnInit {
     return respondidos / itensObrigatorios.length;
   }
 
+  aoAssinar(assinatura: string | null): void {
+    this.assinaturaAtual = assinatura;
+    this.assinadaEm = assinatura ? new Date().toISOString() : null;
+  }
+
+  private limparAssinatura(): void {
+    this.assinaturaAtual = null;
+    this.assinadaEm = null;
+    this.quadroAssinatura?.limpar();
+  }
+
   limparRespostas() {
+    this.limparAssinatura();
     if (!this.checklistAtual) return;
 
     this.checklistForm.get('observacoesRonda')?.reset('');
@@ -615,12 +639,17 @@ export class ResponderPage implements OnInit {
       fotoDepoisId: null
     };
 
+    const descricaoFoto = `Foto da OS do checklist ${checklist.codigo}, item ${item.item}`;
     try {
       const resultado = await this.gestorOsStorage.saveSolicitacao(solicitacao);
       solicitacao.numero = resultado?.number || resultado?.numero || solicitacao.numero;
       this.ordensCriadasPorItem.set(this.chaveItemOs(checklist.codigo, item.item), solicitacao.numero);
       this.checklistForm.get('ordensServico')?.setValue(this.obterResumoOrdensServico(checklist.codigo));
     } catch (error: any) {
+      if (ehFalhaDeConexao(error)) {
+        await this.guardarOsSemInternet(solicitacao, checklist.codigo, item.item, descricaoFoto);
+        return;
+      }
       console.error('Erro ao criar OS automaticamente para item não conforme:', error);
       await this.exibirToastAviso(error.error?.error || 'Não foi possível criar a OS. Verifique a conexão e tente novamente.');
       return;
@@ -632,8 +661,14 @@ export class ResponderPage implements OnInit {
       try {
         await this.photoStorage.enviar(solicitacao.id, 'antes', this.fotoNaoConformidade);
       } catch (error: any) {
-        falhaFoto = true;
-        console.error('OS criada, mas a foto não foi enviada:', error);
+        if (ehFalhaDeConexao(error)) {
+          // A conexão caiu entre a OS e a foto: a foto vai pela fila do aparelho.
+          falhaFoto = !(await this.photoStorage.enfileirar(solicitacao.id, 'antes', this.fotoNaoConformidade, descricaoFoto)
+            .then(() => true).catch(() => false));
+        } else {
+          falhaFoto = true;
+        }
+        console.error('OS criada, mas a foto não foi enviada agora:', error);
       }
     }
     if (falhaFoto) {
@@ -650,6 +685,31 @@ export class ResponderPage implements OnInit {
       message: 'OS registrada. O envio do e-mail está na fila do servidor.',
       duration: 3500,
       color: 'success',
+      position: 'top'
+    });
+    await toast.present();
+    this.abrirProximaOsPendente();
+  }
+
+  /** Sem internet: guarda a OS (e a foto) no aparelho; o número é gerado pelo servidor ao sincronizar. */
+  private async guardarOsSemInternet(solicitacao: SolicitacaoOs, codigoChecklist: string, item: string, descricaoFoto: string): Promise<void> {
+    try {
+      await this.gestorOsStorage.enfileirarSolicitacao(solicitacao);
+      if (this.fotoNaoConformidade) {
+        await this.photoStorage.enfileirar(solicitacao.id, 'antes', this.fotoNaoConformidade, descricaoFoto);
+      }
+    } catch (error) {
+      console.error('Não foi possível guardar a OS no aparelho:', error);
+      await this.exibirToastAviso('Sem internet e não foi possível guardar a OS no aparelho. Tente novamente.');
+      return;
+    }
+    this.ordensCriadasPorItem.set(this.chaveItemOs(codigoChecklist, item), 'OS A SINCRONIZAR');
+    this.checklistForm.get('ordensServico')?.setValue(this.obterResumoOrdensServico(codigoChecklist));
+    this.fecharModalSolicitacaoOs();
+    const toast = await this.toastController.create({
+      message: 'Sem internet: a OS ficou guardada no aparelho e será enviada quando a conexão voltar.',
+      duration: 4000,
+      color: 'warning',
       position: 'top'
     });
     await toast.present();
@@ -812,6 +872,10 @@ export class ResponderPage implements OnInit {
       await toast.present();
       return;
     }
+    if (currentChecklist.exigeAssinatura && !this.assinaturaAtual) {
+      await this.exibirToastAviso('Este checklist exige a assinatura do responsável. Assine no quadro antes de gravar.');
+      return;
+    }
 
     const formValues = this.checklistForm.value;
     const resultadoInspecao: HistoricoInspecao = {
@@ -822,6 +886,9 @@ export class ResponderPage implements OnInit {
       dataExecucao: new Date().toISOString(),
       responsavel: normalizarTextoMaiusculo(this.authService.getUsuarioLogado()?.nome || 'Usuário não identificado'),
       equipamentoId: this.equipamentoSelecionado?.id || null,
+      equipamentoTag: this.equipamentoSelecionado?.tag || '',
+      assinatura: this.assinaturaAtual,
+      assinadaEm: this.assinadaEm,
       observacoesRonda: normalizarTextoMaiusculo(this.checklistForm.get('observacoesRonda')?.value),
       ordensServico: normalizarTextoMaiusculo(this.checklistForm.get('ordensServico')?.value),
       respostas: currentChecklist.itens
@@ -840,17 +907,68 @@ export class ResponderPage implements OnInit {
         })
     };
 
+    const equipamentoInspecionado = this.equipamentoSelecionado;
     try {
       const salva = await this.storageService.saveInspecao(resultadoInspecao);
       this.inspecoesEmAndamento.delete(currentChecklist.codigo);
       this.limparRespostas();
       this.equipamentoSelecionadoId = null;
       await this.mostrarResultadoEquipamento(ChecklistStorageService.resultadoEquipamento(salva));
-    } catch (error) {
+    } catch (error: any) {
+      if (ehFalhaDeConexao(error)) {
+        await this.guardarInspecaoSemInternet(resultadoInspecao, currentChecklist, equipamentoInspecionado);
+        return;
+      }
       console.error('Erro ao gravar inspeção:', error);
-      const toast = await this.toastController.create({ message: 'Erro ao salvar inspeção no banco de dados.', duration: 3000, color: 'danger', position: 'top' });
+      const toast = await this.toastController.create({
+        message: error?.error?.error || 'Erro ao salvar inspeção no banco de dados.',
+        duration: 4000, color: 'danger', position: 'top'
+      });
       await toast.present();
     }
+  }
+
+  /**
+   * Sem internet: guarda a inspeção no aparelho. No pré-uso, o app já avisa se algum item crítico
+   * reprovou (o bloqueio oficial é registrado pelo servidor quando a inspeção for enviada).
+   */
+  private async guardarInspecaoSemInternet(
+    inspecao: HistoricoInspecao,
+    checklist: Checklist,
+    equipamento: Equipamento | undefined
+  ): Promise<void> {
+    try {
+      await this.storageService.enfileirarInspecao(inspecao);
+    } catch (error) {
+      console.error('Não foi possível guardar a inspeção no aparelho:', error);
+      await this.exibirToastAviso('Sem internet e não foi possível guardar a inspeção no aparelho. Não feche o app e tente de novo.');
+      return;
+    }
+    this.inspecoesEmAndamento.delete(checklist.codigo);
+    this.limparRespostas();
+    this.equipamentoSelecionadoId = null;
+
+    const respostas = new Map(inspecao.respostas.map(resposta => [resposta.item, resposta.resposta]));
+    const reprovados = checklist.itens.filter(item =>
+      item.bloqueiaEquipamento && respostaNaoConforme(item, respostas.get(item.item)));
+    if (equipamento && reprovados.length) {
+      const alert = await this.alertController.create({
+        header: 'NÃO UTILIZAR O EQUIPAMENTO',
+        subHeader: `${equipamento.tag} — item crítico não conforme`,
+        message: `${reprovados.map(item => `• ${item.item} ${item.descricao}`).join('\n')}\n\nSem internet: a inspeção ficou guardada no aparelho. O bloqueio será registrado no sistema assim que ela for enviada.`,
+        cssClass: 'alerta-bloqueio',
+        buttons: ['Entendi']
+      });
+      await alert.present();
+      return;
+    }
+    const toast = await this.toastController.create({
+      message: 'Sem internet: a inspeção ficou guardada no aparelho e será enviada quando a conexão voltar.',
+      duration: 4000,
+      color: 'warning',
+      position: 'top'
+    });
+    await toast.present();
   }
 
   /** Depois de gravar: alerta de bloqueio (se houver) ou confirmação da inspeção. */
@@ -865,7 +983,7 @@ export class ResponderPage implements OnInit {
         header: 'EQUIPAMENTO BLOQUEADO',
         subHeader: `${resultado.equipamento.tag} — NÃO UTILIZAR`,
         message: resultado.bloqueouAgora
-          ? `Itens críticos não conformes:\n${itens}\n\nO equipamento só volta a ser usado após a liberação.`
+          ? `Itens críticos não conformes:\n${itens || resultado.equipamento.motivoBloqueio || ''}\n\nO equipamento só volta a ser usado após a liberação.`
           : `Este equipamento já estava bloqueado: ${resultado.equipamento.motivoBloqueio || ''}`,
         cssClass: 'alerta-bloqueio',
         buttons: ['Entendi']
@@ -919,7 +1037,13 @@ export class ResponderPage implements OnInit {
     this.exibirModalHistorico = false;
   }
 
-  imprimirInspecaoDoHistorico(inspecao: HistoricoInspecao): void {
+  async imprimirInspecaoDoHistorico(inspecao: HistoricoInspecao): Promise<void> {
+    const assinatura = inspecao.possuiAssinatura && inspecao.id
+      ? await this.storageService.obterAssinatura(inspecao.id)
+      : null;
+    if (inspecao.possuiAssinatura && !assinatura) {
+      await this.exibirToastAviso('Não foi possível carregar a assinatura; o PDF sai sem ela.');
+    }
     const respostasPorItem = new Map(inspecao.respostas.map(resposta => [resposta.item, resposta]));
     const checklistCadastrado = this.checklistsCollection.find(
       checklist => checklist.codigo === inspecao.codigoChecklist
@@ -962,6 +1086,8 @@ export class ResponderPage implements OnInit {
     this.pdfService.gerarChecklistPdf(checklist, {
       ...this.dadosDoSetorParaPdf(inspecao.area || checklist.setor),
       equipamento: inspecao.equipamentoTag ? `${inspecao.equipamentoTag} · ${inspecao.equipamentoDescricao || ''}` : '',
+      assinatura,
+      assinadaEm: inspecao.assinadaEm ? new Date(inspecao.assinadaEm).toLocaleString('pt-BR') : '',
       responsavel: normalizarTextoMaiusculo(inspecao.responsavel),
       matricula: normalizarTextoMaiusculo(inspecao.responsavelMatricula),
       data: new Date(inspecao.dataExecucao).toLocaleDateString('pt-BR'),

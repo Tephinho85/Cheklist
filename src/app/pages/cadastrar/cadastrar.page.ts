@@ -156,6 +156,7 @@ export class CadastrarPage implements OnInit {
       revisao: [new Date().toLocaleDateString('pt-BR').replace(/\//g, '-'), Validators.required],
       setor: ['', Validators.required],
       tipo: ['INSPECAO'],
+      exigeAssinatura: [false],
       metaInspecoesMensais: [0, [Validators.required, Validators.min(0)]],
       itens: this.fb.array([])
     });
@@ -223,6 +224,7 @@ export class CadastrarPage implements OnInit {
       revisao: checklist.revisao,
       setor: checklist.setor || '',
       tipo: checklist.tipo || 'INSPECAO',
+      exigeAssinatura: checklist.exigeAssinatura === true,
       metaInspecoesMensais: checklist.metaInspecoesMensais ?? 0
     });
 
@@ -273,6 +275,7 @@ export class CadastrarPage implements OnInit {
       revisao: normalizarTextoMaiusculo(raw.revisao),
       setor: normalizarTextoMaiusculo(raw.setor),
       tipo: raw.tipo === 'PRE_USO' ? 'PRE_USO' : 'INSPECAO',
+      exigeAssinatura: raw.exigeAssinatura === true,
       metaInspecoesMensais: Number(raw.metaInspecoesMensais || 0),
       itens
     };

@@ -4,6 +4,10 @@
       <div class="menu-branding">
         <h2>Painel Industrial</h2>
         <p>v01.04.12-2026</p>
+        <div class="menu-conexao" [class.offline]="!fila.online()">
+          {{ fila.online() ? '🟢 Online' : '📴 Sem internet' }}
+          @if (fila.pendentes() > 0) { · {{ fila.pendentes() }} a enviar }
+        </div>
       </div>
     </ion-header>
 
@@ -56,6 +60,16 @@
           <ion-item routerLink="/ordens-servico" routerDirection="root" detail="false" class="menu-item">
             <span class="menu-icon">🛠️</span>
             <ion-label>Solicitações de OS</ion-label>
+          </ion-item>
+        </ion-menu-toggle>
+
+        <ion-menu-toggle auto-hide="false">
+          <ion-item routerLink="/sincronizacao" routerDirection="root" detail="false" class="menu-item">
+            <span class="menu-icon">🔄</span>
+            <ion-label>Sincronização</ion-label>
+            @if (fila.pendentes() + fila.comErro() > 0) {
+              <span slot="end" class="menu-contador">{{ fila.pendentes() + fila.comErro() }}</span>
+            }
           </ion-item>
         </ion-menu-toggle>
 

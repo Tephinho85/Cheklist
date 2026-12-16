@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { 
   IonApp, 
@@ -11,6 +11,7 @@ import {
   IonLabel, 
   IonMenuToggle 
 } from '@ionic/angular';
+import { FilaOfflineService } from './services/fila-offline.service';
 
 @Component({
   selector: 'app-root',
@@ -30,4 +31,11 @@ import {
     IonMenuToggle
   ],
 })
-export class AppComponent {}
+export class AppComponent {
+  /** Fila de gravações feitas sem internet; começa a sincronizar assim que o app abre. */
+  readonly fila = inject(FilaOfflineService);
+
+  constructor() {
+    this.fila.iniciar();
+  }
+}

@@ -13,6 +13,11 @@
       <ion-title>Responder Checklist</ion-title>
     </ion-toolbar>
 
+    <div class="aviso-offline" *ngIf="!fila.online() || fila.pendentes() > 0">
+      <span *ngIf="!fila.online()">📴 Sem internet — as inspeções e OS ficam guardadas no aparelho.</span>
+      <span *ngIf="fila.online() && fila.pendentes() > 0">⏳ {{ fila.pendentes() }} pendência(s) aguardando envio.</span>
+    </div>
+
     <!-- Barra de Progresso -->
     <div class="progress-bar-container">
       <div class="progress-info">
@@ -202,6 +207,18 @@
         </ion-textarea>
         <ion-note color="medium">Este campo é preenchido automaticamente com o item e o número da OS criada nesta inspeção.</ion-note>
       </div>
+
+      <div class="question-container inspection-extra-field">
+        <p class="question-text">
+          ASSINATURA DO RESPONSÁVEL
+          <span *ngIf="checklistAtual.exigeAssinatura" class="required-star">*</span>
+          <span *ngIf="!checklistAtual.exigeAssinatura" class="opcional">(opcional)</span>
+        </p>
+        <app-assinatura
+          [nome]="(authService.getUsuarioLogado()?.nome || '') | uppercase"
+          [obrigatoria]="!!checklistAtual.exigeAssinatura"
+          (alterada)="aoAssinar($event)"></app-assinatura>
+      </div>
     </div>
   </ion-content>
 
@@ -284,6 +301,11 @@
             <p>Data: {{ item.dataExecucao | date:'dd/MM/yyyy HH:mm' }}</p>
             <p *ngIf="item.responsavel">Responsável: {{ item.responsavel }}</p>
             <p>Respostas gravadas: {{ item.respostas.length }}</p>
+            <p *ngIf="item.equipamentoTag">Equipamento: {{ item.equipamentoTag }}</p>
+            <p *ngIf="item.possuiAssinatura || item.registradaOffline" class="marcas-historico">
+              <span *ngIf="item.possuiAssinatura">✍️ Assinada</span>
+              <span *ngIf="item.registradaOffline">📴 Feita sem internet<span *ngIf="item.recebidaEm"> · recebida em {{ item.recebidaEm | date:'dd/MM/yyyy HH:mm' }}</span></span>
+            </p>
           </ion-label>
           <ion-buttons slot="end">
             <ion-button fill="outline" size="small" color="primary" (click)="imprimirInspecaoDoHistorico(item)">

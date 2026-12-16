@@ -13,7 +13,7 @@ export class AuthService {
 
   constructor(private http: HttpClient) {}
 
-  async login(loginInput: string, senha: string): Promise<{ success: boolean; message: string }> {
+  async login(loginInput: string, senha: string): Promise<{ success: boolean; message: string; semConexao?: boolean }> {
     const upperLogin = loginInput.trim().toUpperCase();
 
     try {
@@ -33,7 +33,8 @@ export class AuthService {
       }
     } catch (error: any) {
       console.error('Erro na API:', error);
-      return { success: false, message: error.error?.error || 'Erro de conexão com o servidor.' };
+      const semConexao = !error?.status || error.status === 0 || error.status >= 502;
+      return { success: false, message: error.error?.error || 'Erro de conexão com o servidor.', semConexao };
     }
   }
 
@@ -60,6 +61,14 @@ export class AuthService {
       .map(setor => (setor || '').trim().toLocaleUpperCase('pt-BR'))
       .filter(Boolean);
     return [...new Set(setores)];
+  }
+
+  /**
+   * Sessão guardada neste aparelho (último login). Permite abrir o app sem internet;
+   * os envios ao servidor voltam a funcionar com um novo login, se o token tiver expirado.
+   */
+  sessaoSalva(): UserProfile | null {
+    return localStorage.getItem('token') ? this.getUsuarioLogado() : null;
   }
 
   temPermissao(permission: string): boolean {

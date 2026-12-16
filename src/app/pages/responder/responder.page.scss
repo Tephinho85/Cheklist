@@ -92,3 +92,22 @@
     color: var(--ion-color-danger, #eb445a);
   }
 }
+
+.aviso-offline {
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  background: var(--ion-color-warning, #ffc409);
+  color: #222;
+}
+
+.opcional {
+  font-weight: normal;
+  font-size: 0.8rem;
+  color: var(--ion-color-medium, #92949c);
+}
+
+.marcas-historico {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}

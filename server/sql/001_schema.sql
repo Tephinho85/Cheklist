@@ -205,3 +205,9 @@ CREATE INDEX IF NOT EXISTS asset_events_asset_idx ON asset_events (asset_id, cre
 
 ALTER TABLE inspections ADD COLUMN IF NOT EXISTS asset_id TEXT REFERENCES assets(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS inspections_asset_idx ON inspections (asset_id);
+
+-- Fase 4: assinatura digital e inspeções feitas sem internet.
+ALTER TABLE checklists ADD COLUMN IF NOT EXISTS require_signature BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE inspections ADD COLUMN IF NOT EXISTS signature_png TEXT;
+ALTER TABLE inspections ADD COLUMN IF NOT EXISTS signed_at TIMESTAMPTZ;
+ALTER TABLE inspections ADD COLUMN IF NOT EXISTS recorded_offline BOOLEAN NOT NULL DEFAULT FALSE;

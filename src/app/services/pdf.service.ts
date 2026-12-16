@@ -25,6 +25,10 @@ export interface DadosRelatorioChecklist {
   tituloRelatorio?: string;
   rotuloResponsavel?: string;
   responsavel?: string;
+  /** Assinatura desenhada do responsável (PNG em data URL). */
+  assinatura?: string | null;
+  /** Data e hora da assinatura já formatadas (ex.: 16/12/2026 14:32). */
+  assinadaEm?: string;
   matricula?: string;
   setor?: string;
   /** Equipamento inspecionado (ex.: "EMP-03 · EMPILHADEIRA ELÉTRICA"). */
@@ -119,7 +123,7 @@ export class PdfService {
             widths: ['*', '*'],
             body: [
               [
-                { text: `${rotuloResponsavel}: ${dados.responsavel || ''}\nMAT.: ${dados.matricula || ''}\n\nASSINATURA:`, style: 'infoField' },
+                this.celulaAssinatura(rotuloResponsavel, dados),
                 { text: 'RESPONSÁVEL PELO SETOR:\nMAT.:\n\nASSINATURA:', style: 'infoField' }
               ]
             ]
@@ -146,6 +150,22 @@ export class PdfService {
     } catch (error) {
       console.error('Erro ao gerar as etiquetas:', error);
     }
+  }
+
+  /** Bloco do responsável no rodapé: com a assinatura desenhada, quando houver. */
+  private celulaAssinatura(rotuloResponsavel: string, dados: DadosRelatorioChecklist): any {
+    const texto = `${rotuloResponsavel}: ${dados.responsavel || ''}\nMAT.: ${dados.matricula || ''}`;
+    if (!dados.assinatura || !dados.assinatura.startsWith('data:image/png;base64,')) {
+      return { text: `${texto}\n\nASSINATURA:`, style: 'infoField' };
+    }
+    return {
+      stack: [
+        { text: texto, style: 'infoField' },
+        { text: 'ASSINATURA:', style: 'infoField', margin: [0, 4, 0, 0] },
+        { image: dados.assinatura, fit: [180, 60], margin: [0, 2, 0, 0] },
+        { text: `Assinado digitalmente no app${dados.assinadaEm ? ` em ${dados.assinadaEm}` : ''}.`, fontSize: 6, color: '#555555' }
+      ]
+    };
   }
 
   montarEtiquetas(equipamentos: Equipamento[]): any {

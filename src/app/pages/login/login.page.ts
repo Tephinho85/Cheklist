@@ -13,6 +13,8 @@ import { UppercaseInputDirective } from '../../directives/uppercase-input.direct
 
 // Serviço de Autenticação
 import { AuthService } from '../../services/auth.service';
+import { FilaOfflineService } from '../../services/fila-offline.service';
+import { aparelhoOnline } from '../../utils/offline';
 
 @Component({
   selector: 'app-login',
@@ -33,12 +35,15 @@ import { AuthService } from '../../services/auth.service';
 export class LoginPage implements OnInit {
   loginForm!: FormGroup;
   mostrarSenha = false;
+  /** Nome do usuário da sessão guardada, quando é possível entrar sem internet. */
+  nomeSessaoOffline = '';
 
   constructor(
     private fb: FormBuilder,
     private router: Router,
     private toastController: ToastController,
-    private authService: AuthService
+    private authService: AuthService,
+    private fila: FilaOfflineService
   ) {
     addIcons({ shieldCheckmarkOutline, personOutline, lockClosedOutline, logInOutline, eyeOutline, eyeOffOutline });
   }
@@ -48,6 +53,16 @@ export class LoginPage implements OnInit {
       email: ['', [Validators.required]], 
       senha: ['', [Validators.required, Validators.minLength(4)]]
     });
+    if (!aparelhoOnline()) this.oferecerSessaoOffline();
+  }
+
+  /** Sem conexão com o servidor: oferece continuar com o último usuário que entrou neste aparelho. */
+  private oferecerSessaoOffline(): void {
+    this.nomeSessaoOffline = this.authService.sessaoSalva()?.nome || '';
+  }
+
+  continuarSemInternet(): void {
+    void this.router.navigate(['/responder']);
   }
 
   // Mantém a regra de conversão automática para maiúsculo
@@ -85,6 +100,7 @@ export class LoginPage implements OnInit {
 
       if (resultado.success) {
         this.router.navigate(['/cadastrar']);
+        void this.fila.sincronizar();
 
         const toast = await this.toastController.create({
           message: resultado.message,
@@ -94,6 +110,7 @@ export class LoginPage implements OnInit {
         });
         await toast.present();
       } else {
+        if (resultado.semConexao) this.oferecerSessaoOffline();
         const toast = await this.toastController.create({
           message: resultado.message,
           duration: 3000,

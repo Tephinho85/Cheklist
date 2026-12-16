@@ -20,6 +20,7 @@ import { OsPrazoService } from '../../services/os-prazo.service';
 import { AuthService } from '../../services/auth.service';
 import { UppercaseInputDirective } from '../../directives/uppercase-input.directive';
 import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
+import { ehFalhaDeConexao } from '../../utils/offline';
 
 @Component({
   selector: 'app-ordens-servico',
@@ -184,6 +185,25 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
     this.fotoNovaOs = null;
   }
 
+
+  /** Sem internet: a OS avulsa (e a foto) ficam no aparelho e vão ao servidor quando a conexão voltar. */
+  private async guardarOsAvulsaSemInternet(solicitacao: SolicitacaoOs): Promise<void> {
+    try {
+      await this.storage.enfileirarSolicitacao(solicitacao);
+      if (this.fotoNovaOs) {
+        await this.photoStorage.enfileirar(solicitacao.id, 'antes', this.fotoNovaOs,
+          `Foto da OS avulsa · ${solicitacao.local || solicitacao.area}`);
+      }
+    } catch (error) {
+      console.error('Não foi possível guardar a OS avulsa no aparelho:', error);
+      await this.mostrarToast('Sem internet e não foi possível guardar a OS no aparelho.', 'danger');
+      this.salvandoNovaOs = false;
+      return;
+    }
+    this.salvandoNovaOs = false;
+    this.fecharNovaOs();
+    await this.mostrarToast('Sem internet: a OS ficou guardada no aparelho e será enviada quando a conexão voltar.', 'warning');
+  }
   async salvarNovaOs(): Promise<void> {
     if (!this.podeAbrirOs || this.salvandoNovaOs) return;
     if (this.novaOsForm.invalid) {
@@ -247,6 +267,10 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
       const criada = await this.storage.saveSolicitacao(solicitacao);
       numero = criada?.number || '';
     } catch (error: any) {
+      if (ehFalhaDeConexao(error)) {
+        await this.guardarOsAvulsaSemInternet(solicitacao);
+        return;
+      }
       console.error('Erro ao abrir OS avulsa:', error);
       await this.mostrarToast(error.error?.error || 'Não foi possível abrir a OS.', 'danger');
       this.salvandoNovaOs = false;

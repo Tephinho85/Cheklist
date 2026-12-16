@@ -3,6 +3,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { Equipamento, EventoEquipamento } from '../models/equipamento.model';
+import { comCacheOffline } from '../utils/offline';
 
 @Injectable({ providedIn: 'root' })
 export class EquipamentoService {
@@ -15,7 +16,8 @@ export class EquipamentoService {
   }
 
   async listar(): Promise<Equipamento[]> {
-    const rows = await firstValueFrom(this.http.get<any[]>(this.apiUrl, { headers: this.getHeaders() }));
+    const rows = await comCacheOffline('equipamentos', () =>
+      firstValueFrom(this.http.get<any[]>(this.apiUrl, { headers: this.getHeaders() })));
     return (rows || []).map(row => EquipamentoService.fromApi(row));
   }
 

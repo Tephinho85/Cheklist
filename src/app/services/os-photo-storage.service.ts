@@ -2,6 +2,8 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { FilaOfflineService } from './fila-offline.service';
+import { comTempoLimite, exigirConexao } from '../utils/offline';
 
 export type TipoFotoOs = 'antes' | 'depois';
 
@@ -14,6 +16,7 @@ export type TipoFotoOs = 'antes' | 'depois';
 export class OsPhotoStorageService {
   private readonly apiUrl = environment.apiBaseUrl;
   private readonly http = inject(HttpClient);
+  private readonly fila = inject(FilaOfflineService);
   private readonly databaseName = 'app-checklist-os';
   private readonly storeName = 'fotos';
 
@@ -30,10 +33,18 @@ export class OsPhotoStorageService {
 
   /** Reduz a foto (máx. 1600 px, JPEG) e envia ao servidor. */
   async enviar(osId: string, tipo: TipoFotoOs, arquivo: Blob): Promise<void> {
+    exigirConexao();
     const imagem = await this.comprimir(arquivo);
     await firstValueFrom(
       this.http.put(this.url(osId, tipo), imagem, { headers: this.getHeaders(imagem.type || 'image/jpeg') })
+        .pipe(comTempoLimite(60000))
     );
+  }
+
+  /** Guarda a foto (já reduzida) no aparelho para enviar depois da OS, quando a internet voltar. */
+  async enfileirar(osId: string, tipo: TipoFotoOs, arquivo: Blob, descricao: string): Promise<void> {
+    const imagem = await this.comprimir(arquivo);
+    await this.fila.adicionar('FOTO_OS', descricao, { osId, tipo }, imagem);
   }
 
   /** Busca a foto no servidor; se não houver, tenta a cópia antiga do aparelho. */

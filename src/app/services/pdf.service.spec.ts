@@ -83,4 +83,14 @@ describe('PdfService', () => {
     expect(tabela.table.body.length).toBe(2);
     expect(tabela.table.body[0].length).toBe(3);
   });
+
+  it('coloca a assinatura desenhada no rodapé do responsável', () => {
+    const assinatura = 'data:image/png;base64,iVBORw0KGgo=';
+    const doc = service.montarDocumento(checklist, { responsavel: 'JOÃO', assinatura, assinadaEm: '16/12/2026 10:00', respostas: {} });
+    const json = JSON.stringify(doc.content);
+    expect(json).toContain(`"image":"${assinatura}"`);
+    expect(json).toContain('Assinado digitalmente no app em 16/12/2026 10:00.');
+    const semAssinatura = JSON.stringify(service.montarDocumento(checklist, { respostas: {} }).content);
+    expect(semAssinatura).not.toContain('"image"');
+  });
 });

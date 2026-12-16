@@ -59,6 +59,18 @@ Após atualizar, execute `npm run migrate` (as colunas novas são criadas com `A
 - **Permissões novas**: `EQUIPAMENTOS` (cadastrar e bloquear), `EDITAR_EQUIPAMENTO`, `EXCLUIR_EQUIPAMENTO` e `LIBERAR_EQUIPAMENTO`. O `npm run migrate` concede todas ao ADMIN; os demais usuários recebem em **Gerenciar Usuários** e precisam entrar de novo no app.
 - **Android**: a leitura do QR usa a câmera; o APK precisa ser gerado de novo (permissão `CAMERA` no `AndroidManifest.xml`).
 
+### Uso sem internet e assinatura digital
+
+- **Sem internet**: o app guarda no aparelho a última lista de checklists, gestores, setores e equipamentos baixada por cada usuário. Inspeções, OS (de checklist e avulsas) e fotos gravadas sem conexão ficam numa fila no aparelho (IndexedDB) e são enviadas em ordem quando a internet volta, a cada minuto enquanto houver pendências ou pelo botão **Sincronizar agora** (menu **Sincronização**).
+- **Reenvio sem duplicar**: `POST /api/inspections` e `POST /api/service-orders` aceitam de novo o mesmo `id` e devolvem o registro já gravado (`already_saved: true`). O número da OS é gerado pelo servidor na sincronização.
+- **Pré-uso sem internet**: o app avisa na hora "NÃO UTILIZAR" se um item crítico reprovar; o bloqueio oficial do equipamento é registrado quando a inspeção chega ao servidor. A situação do equipamento mostrada sem internet é a da última sincronização.
+- **Recusas**: o que a API recusar (ex.: gestor inativo, setor removido) fica na tela **Sincronização** com o motivo, para tentar de novo ou descartar. Sessão expirada (o token vale 8 horas) não perde nada: basta entrar de novo com o mesmo usuário.
+- **Abrir o app sem internet**: na tela de login aparece "Sem internet: continuar como …" para o último usuário que entrou no aparelho. O primeiro login precisa de internet.
+- **Assinatura digital**: ao responder, o responsável assina com o dedo no quadro da tela. A imagem (PNG, até 200 KB) é gravada com a inspeção (`inspections.signature_png`, `signed_at`) e sai no PDF, também na reimpressão pelo histórico (`GET /api/inspections/:id/signature`). No cadastro do checklist, **Exigir assinatura do responsável** torna a assinatura obrigatória (a API também confere).
+- O histórico marca as inspeções assinadas e as feitas sem internet (`recorded_offline`, com a data em que chegaram ao servidor).
+
+Após atualizar, execute `npm run migrate` (colunas `checklists.require_signature`, `inspections.signature_png`, `signed_at` e `recorded_offline`).
+
 As rotas mutáveis geram eventos em `audit_events`; login tem limite de cinco tentativas a cada 15 minutos por processo.
 
 ### Publicação na internet (Render)

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  dataLocalMaisDias, diasDePrazo, imagemValida, itensQueBloqueiam, normalizarNomeSetor, paraNumero, respostaNaoConforme
+  assinaturaValida, dataLocalMaisDias, diasDePrazo, imagemValida, itensQueBloqueiam, normalizarNomeSetor,
+  paraNumero, respostaNaoConforme, TAMANHO_MAXIMO_ASSINATURA
 } from '../src/regras.js';
 
 test('prazo automático soma dias corridos na data local da empresa', () => {
@@ -74,4 +75,16 @@ test('só itens marcados como críticos e não conformes bloqueiam o equipamento
   assert.deepEqual(itensQueBloqueiam(itens, respostas).map(item => item.item), ['1.2']);
   assert.deepEqual(itensQueBloqueiam(itens, [{ item: '1.1', resposta: 'BOM' }]), []);
   assert.deepEqual(itensQueBloqueiam(null, respostas), []);
+});
+
+test('aceita só assinatura PNG em data URL de até 200 KB', () => {
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+  const dataUrl = `data:image/png;base64,${png.toString('base64')}`;
+  assert.equal(assinaturaValida(dataUrl), dataUrl);
+  assert.equal(assinaturaValida(`data:image/jpeg;base64,${png.toString('base64')}`), null);
+  assert.equal(assinaturaValida('data:image/png;base64,' + Buffer.from('nao e png nada').toString('base64')), null);
+  assert.equal(assinaturaValida('data:image/png;base64,@@@'), null);
+  const grande = Buffer.concat([png, Buffer.alloc(TAMANHO_MAXIMO_ASSINATURA)]);
+  assert.equal(assinaturaValida(`data:image/png;base64,${grande.toString('base64')}`), null);
+  assert.equal(assinaturaValida(null), null);
 });

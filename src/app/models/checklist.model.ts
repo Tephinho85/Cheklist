@@ -49,6 +49,8 @@ export interface Checklist {
   descricao: string;
   setor?: SectorType;
   metaInspecoesMensais?: number;
+  /** Só finaliza com a assinatura desenhada do responsável. */
+  exigeAssinatura?: boolean;
   itens: ItemChecklist[];
 }
 
@@ -75,6 +77,13 @@ export interface HistoricoInspecao {
   equipamentoId?: string | null;
   equipamentoTag?: string;
   equipamentoDescricao?: string;
+  /** Assinatura desenhada (PNG em data URL); o histórico da API traz só possuiAssinatura. */
+  assinatura?: string | null;
+  assinadaEm?: string | null;
+  possuiAssinatura?: boolean;
+  /** Feita sem internet e enviada depois pela fila do aparelho. */
+  registradaOffline?: boolean;
+  recebidaEm?: string | null;
   observacoesRonda?: string;
   ordensServico?: string;
   respostas: RespostaInspecao[];

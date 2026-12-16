@@ -3,11 +3,14 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { GestorArea, SolicitacaoOs, StatusSolicitacaoOs } from '../models/checklist.model';
 import { environment } from '../../environments/environment';
+import { FilaOfflineService } from './fila-offline.service';
+import { comCacheOffline, comTempoLimite, exigirConexao } from '../utils/offline';
 
 @Injectable({ providedIn: 'root' })
 export class GestorOsStorageService {
   private apiUrl = environment.apiBaseUrl;
   private http = inject(HttpClient);
+  private fila = inject(FilaOfflineService);
 
   private getHeaders(): HttpHeaders {
     const token = localStorage.getItem('token') || '';
@@ -17,9 +20,9 @@ export class GestorOsStorageService {
   // Mapeia os dados dos gestores da API para o formato esperado pelo frontend
   async getGestores(): Promise<GestorArea[]> {
     try {
-      const rows: any[] = await firstValueFrom(
+      const rows: any[] = await comCacheOffline('gestores', () => firstValueFrom(
         this.http.get<any[]>(`${this.apiUrl}/managers`, { headers: this.getHeaders() })
-      );
+      ));
       return rows.map(item => ({
         id: item.id,
         nome: item.nome || item.name,
@@ -104,9 +107,19 @@ export class GestorOsStorageService {
   }
 
   async saveSolicitacao(solicitacao: SolicitacaoOs): Promise<any> {
+    exigirConexao();
     return await firstValueFrom(
       this.http.post(`${this.apiUrl}/service-orders`, solicitacao, { headers: this.getHeaders() })
+        .pipe(comTempoLimite())
     );
+  }
+
+  /** Guarda a OS no aparelho para enviar quando a internet voltar (o número vem do servidor depois). */
+  async enfileirarSolicitacao(solicitacao: SolicitacaoOs): Promise<void> {
+    const origem = solicitacao.origem === 'AVULSA'
+      ? `OS avulsa · ${solicitacao.local || solicitacao.area}`
+      : `OS do checklist ${solicitacao.codigoChecklist}, item ${solicitacao.item}`;
+    await this.fila.adicionar('OS', origem, solicitacao);
   }
 
   async atualizarStatus(id: string, status: StatusSolicitacaoOs): Promise<void> {

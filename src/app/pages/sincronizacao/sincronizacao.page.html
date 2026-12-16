@@ -1,0 +1,58 @@
+<ion-header class="ion-no-border">
+  <ion-toolbar color="primary">
+    <ion-buttons slot="start">
+      <ion-menu-button></ion-menu-button>
+    </ion-buttons>
+    <ion-title>Sincronização</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="ion-padding">
+  <div class="situacao" [class.offline]="!fila.online()">
+    <strong>{{ fila.online() ? '🟢 Com internet' : '📴 Sem internet' }}</strong>
+    <span>
+      {{ fila.pendentes() }} aguardando envio
+      @if (fila.comErro()) { · {{ fila.comErro() }} recusada(s) }
+    </span>
+  </div>
+
+  <ion-button expand="block" (click)="sincronizarAgora()" [disabled]="fila.sincronizando() || !fila.online()">
+    @if (fila.sincronizando()) {
+      <ion-spinner name="crescent" slot="start"></ion-spinner> Enviando...
+    } @else {
+      Sincronizar agora
+    }
+  </ion-button>
+  <p class="dica">
+    O envio também é automático quando a internet volta e a cada minuto enquanto houver pendências.
+    Se a sessão expirar, entre de novo no app com o mesmo usuário: nada é perdido.
+  </p>
+
+  @if (carregando) {
+    <div class="vazio"><ion-spinner name="crescent"></ion-spinner></div>
+  } @else if (!pendencias.length) {
+    <p class="vazio">Tudo enviado. Nenhuma pendência neste aparelho.</p>
+  } @else {
+    <ion-list lines="full">
+      @for (pendencia of pendencias; track pendencia.id) {
+        <ion-item>
+          <ion-label class="ion-text-wrap">
+            <h3>{{ pendencia.descricao }}</h3>
+            <p>{{ rotulos[pendencia.tipo] }} · gravada em {{ pendencia.criadoEm | date:'dd/MM/yyyy HH:mm' }}</p>
+            @if (pendencia.situacao === 'ERRO') {
+              <ion-note color="danger">Recusada: {{ pendencia.erro }}</ion-note>
+            }
+          </ion-label>
+          @if (pendencia.situacao === 'ERRO') {
+            <div slot="end" class="acoes">
+              <ion-button size="small" fill="outline" (click)="tentarNovamente(pendencia)">Tentar de novo</ion-button>
+              <ion-button size="small" fill="clear" color="danger" (click)="confirmarDescarte(pendencia)">Descartar</ion-button>
+            </div>
+          } @else {
+            <ion-badge slot="end" color="warning">Pendente</ion-badge>
+          }
+        </ion-item>
+      }
+    </ion-list>
+  }
+</ion-content>

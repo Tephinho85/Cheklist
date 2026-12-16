@@ -32,6 +32,18 @@ export function imagemValida(buffer, tipo) {
   return false;
 }
 
+// Assinatura desenhada no app: data URL PNG de até 200 KB. Devolve o texto normalizado ou null.
+export const TAMANHO_MAXIMO_ASSINATURA = 200 * 1024;
+export function assinaturaValida(dataUrl) {
+  const prefixo = 'data:image/png;base64,';
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith(prefixo)) return null;
+  const base64 = dataUrl.slice(prefixo.length);
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return null;
+  const buffer = Buffer.from(base64, 'base64');
+  if (buffer.length > TAMANHO_MAXIMO_ASSINATURA || !imagemValida(buffer, 'image/png')) return null;
+  return prefixo + base64;
+}
+
 const TEXTOS_NAO_CONFORME = new Set(['NÃO CONFORME', 'NAO CONFORME', 'NC']);
 
 function chave(valor) {

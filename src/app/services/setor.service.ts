@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { comCacheOffline } from '../utils/offline';
 import { PRAZOS_DIAS_PADRAO, ROTULO_RESPONSAVEL_PADRAO, Setor, TITULO_RELATORIO_PADRAO } from '../models/setor.model';
 
 @Injectable({ providedIn: 'root' })
@@ -16,7 +17,8 @@ export class SetorService {
   }
 
   async listar(): Promise<Setor[]> {
-    const rows = await firstValueFrom(this.http.get<any[]>(this.apiUrl, { headers: this.getHeaders() }));
+    const rows = await comCacheOffline('setores', () =>
+      firstValueFrom(this.http.get<any[]>(this.apiUrl, { headers: this.getHeaders() })));
     this.cache = (rows || []).map(row => this.fromApi(row));
     return this.cache;
   }

@@ -5,6 +5,8 @@ import { Checklist, HistoricoInspecao } from '../models/checklist.model';
 import { environment } from '../../environments/environment';
 import { ResultadoEquipamentoInspecao } from '../models/equipamento.model';
 import { EquipamentoService } from './equipamento.service';
+import { FilaOfflineService } from './fila-offline.service';
+import { comCacheOffline, comTempoLimite, exigirConexao } from '../utils/offline';
 
 const INSPECTION_METADATA_ITEM = '__CHECKLIST_METADATA__';
 
@@ -12,6 +14,7 @@ const INSPECTION_METADATA_ITEM = '__CHECKLIST_METADATA__';
 export class ChecklistStorageService {
   private apiUrl = environment.apiBaseUrl;
   private http = inject(HttpClient);
+  private fila = inject(FilaOfflineService);
 
   private checklistsCache: Checklist[] = [];
   private historicoCache: HistoricoInspecao[] = [];
@@ -23,9 +26,10 @@ export class ChecklistStorageService {
 
   async carregarChecklistsDaApi(): Promise<Checklist[]> {
     try {
-      const rows: any[] = await firstValueFrom(
+      // Sem internet, usa a última lista baixada neste aparelho.
+      const rows: any[] = await comCacheOffline('checklists', () => firstValueFrom(
         this.http.get<any[]>(`${this.apiUrl}/checklists`, { headers: this.getHeaders() })
-      );
+      ));
 
       // Mapeia os dados do PostgreSQL para o modelo do Ionic com segurança
       this.checklistsCache = (rows || []).map(item => ({
@@ -35,6 +39,7 @@ export class ChecklistStorageService {
         setor: item.sector || item.setor || '',
         metaInspecoesMensais: item.monthly_inspection_goal ?? item.metaInspecoesMensais ?? 0,
         tipo: (item.kind || item.tipo) === 'PRE_USO' ? 'PRE_USO' : 'INSPECAO',
+        exigeAssinatura: (item.require_signature ?? item.exigeAssinatura) === true,
         itens: Array.isArray(item.items || item.itens) ? (item.items || item.itens) : []
       }));
 
@@ -63,7 +68,8 @@ export class ChecklistStorageService {
       metaInspecoesMensais: checklist.metaInspecoesMensais,
       items: checklist.itens,
       itens: checklist.itens,
-      kind: checklist.tipo || 'INSPECAO'
+      kind: checklist.tipo || 'INSPECAO',
+      require_signature: checklist.exigeAssinatura === true
     };
 
     const salvo = editar
@@ -112,6 +118,10 @@ export class ChecklistStorageService {
           equipamentoId: item.asset_id || null,
           equipamentoTag: item.asset_tag || '',
           equipamentoDescricao: item.asset_description || '',
+          possuiAssinatura: item.has_signature === true,
+          assinadaEm: item.signed_at || null,
+          registradaOffline: item.recorded_offline === true,
+          recebidaEm: item.received_at || null,
           observacoesRonda: metadados?.observacoesRonda || '',
           ordensServico: metadados?.ordensServico || '',
           respostas: respostas.filter((resposta: any) => resposta.item !== INSPECTION_METADATA_ITEM)
@@ -128,7 +138,43 @@ export class ChecklistStorageService {
     return this.historicoCache;
   }
 
+  /** Grava na API. Em falha de conexão lança o erro: quem chama decide se guarda na fila (enfileirarInspecao). */
   async saveInspecao(inspecao: HistoricoInspecao): Promise<any> {
+    exigirConexao();
+    const salva: any = await firstValueFrom(
+      this.http.post(`${this.apiUrl}/inspections`, this.montarPayloadInspecao(inspecao), { headers: this.getHeaders() })
+        .pipe(comTempoLimite())
+    );
+    // O histórico é atualizado em segundo plano: a inspeção já foi gravada.
+    void this.carregarHistoricoDaApi().catch(error => console.error('Erro ao atualizar histórico:', error));
+    return salva;
+  }
+
+  /** Guarda a inspeção no aparelho para enviar quando a internet voltar. */
+  async enfileirarInspecao(inspecao: HistoricoInspecao): Promise<void> {
+    await this.fila.adicionar(
+      'INSPECAO',
+      `Inspeção ${inspecao.codigoChecklist} · ${inspecao.descricao}${inspecao.equipamentoTag ? ` · ${inspecao.equipamentoTag}` : ''}`,
+      { ...this.montarPayloadInspecao(inspecao), offline: true }
+    );
+  }
+
+  /** Assinatura de uma inspeção do histórico (null se não houver ou sem conexão). */
+  async obterAssinatura(id: string): Promise<string | null> {
+    try {
+      exigirConexao();
+      const resposta: any = await firstValueFrom(
+        this.http.get(`${this.apiUrl}/inspections/${encodeURIComponent(id)}/signature`, { headers: this.getHeaders() })
+          .pipe(comTempoLimite())
+      );
+      return resposta?.signature || null;
+    } catch (error) {
+      console.error('Não foi possível carregar a assinatura da inspeção:', error);
+      return null;
+    }
+  }
+
+  private montarPayloadInspecao(inspecao: HistoricoInspecao): any {
     const respostas = [...inspecao.respostas];
     if (inspecao.observacoesRonda || inspecao.ordensServico) {
       respostas.push({
@@ -149,15 +195,11 @@ export class ChecklistStorageService {
       executed_at: inspecao.dataExecucao,
       inspector: inspecao.responsavel,
       answers: respostas,
-      asset_id: inspecao.equipamentoId || null
+      asset_id: inspecao.equipamentoId || null,
+      signature: inspecao.assinatura || null,
+      signed_at: inspecao.assinatura ? inspecao.assinadaEm || null : null
     };
-
-    const salva: any = await firstValueFrom(
-      this.http.post(`${this.apiUrl}/inspections`, payload, { headers: this.getHeaders() })
-    );
-    // O histórico é atualizado em segundo plano: a inspeção já foi gravada.
-    void this.carregarHistoricoDaApi().catch(error => console.error('Erro ao atualizar histórico:', error));
-    return salva;
+    return payload;
   }
 
   /** Situação do equipamento devolvida pelo servidor ao gravar um pré-uso (null se não houver). */

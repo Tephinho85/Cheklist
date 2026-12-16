@@ -56,6 +56,13 @@
 
     </form>
 
+    @if (nomeSessaoOffline) {
+      <ion-button expand="block" fill="outline" color="warning" type="button" class="continuar-offline"
+        (click)="continuarSemInternet()">
+        Sem internet: continuar como {{ nomeSessaoOffline | uppercase }}
+      </ion-button>
+    }
+
     <!-- Rodapé (Opcional) -->
     <div style="text-align: center; margin-top: 32px;">
       <ion-button fill="clear" size="small" color="medium" type="button" (click)="avisarContatoTi()">
