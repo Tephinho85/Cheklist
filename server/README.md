@@ -38,6 +38,23 @@ As permissões de edição e exclusão são independentes para checklists, gesto
 
 As rotas mutáveis geram eventos em `audit_events`; login tem limite de cinco tentativas a cada 15 minutos por processo.
 
+### Publicação na internet (Render)
+
+O arquivo `render.yaml`, na raiz do repositório, publica esta API no [Render](https://render.com) com HTTPS, para que o APK e o app Windows funcionem fora da rede da empresa. O banco continua no Supabase.
+
+1. No Render, entre com a conta do GitHub e escolha **New › Blueprint**, selecionando este repositório e o branch desejado.
+2. Preencha as variáveis pedidas (`sync: false`) com os mesmos valores do `server/.env`: `DATABASE_URL`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD` e `MAIL_FROM`. O `JWT_SECRET` é gerado pelo próprio Render.
+3. Aplique o Blueprint. Ao final, `https://checklist-digital-api.onrender.com/api/health` deve responder `{"ok":true,...}`. Se o Render atribuir outro endereço, ajuste `apiBaseUrl` em `src/environments/environment.mobile.ts` e gere o APK e o instalador de novo.
+
+Variáveis específicas da hospedagem:
+
+- `PORT`: informada pelo Render; localmente continua valendo `API_PORT`.
+- `TRUST_PROXY=1`: usa o IP real do cliente nos limites de acesso (atrás do proxy HTTPS).
+- `CORS_ORIGINS` (opcional): origens aceitas, separadas por vírgula. Sem ela, valem as do APK (`https://localhost`), do app Windows (`app://checklist`) e do desenvolvimento.
+- `MAIL_TLS_REJECT_UNAUTHORIZED=false`: aceita o certificado vencido do servidor de e-mail **somente no SMTP**. Prefira esta variável a `NODE_TLS_REJECT_UNAUTHORIZED=0`, que desliga a verificação de certificados de todas as conexões, inclusive a do banco.
+
+O login aceita até 10 tentativas erradas por IP a cada 15 minutos. No plano gratuito, o serviço "adormece" após 15 minutos sem uso: o primeiro acesso seguinte leva cerca de 1 minuto, e os e-mails de OS só são enviados enquanto ele está ativo. O plano pago (Starter) mantém a API sempre ligada.
+
 ### Provisionamento manual ou servidor hospedado
 
 1. Crie um banco PostgreSQL e um usuário próprio para a aplicação, com permissões somente nesse banco. Exemplo executado no `psql` por um administrador do PostgreSQL:

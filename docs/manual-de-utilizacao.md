@@ -62,7 +62,7 @@ O uso do aplicativo segue uma ordem natural. Os primeiros passos são feitos uma
 
 - O aplicativo instalado no celular ou no computador (veja 3.3 e 3.4), ou o link do aplicativo fornecido pela empresa, para usar pelo navegador.
 - Um **usuário** e uma **senha** criados por um supervisor do sistema.
-- Estar conectado à **rede da empresa**. No celular, isso significa estar no **Wi-Fi da empresa**: pelos dados móveis (4G/5G) ou fora da empresa, o aplicativo abre, mas não consegue entrar nem carregar informações.
+- Conexão com a internet: Wi-Fi (da empresa, de casa ou outro) ou dados móveis (4G/5G). O aplicativo funciona dentro e fora da empresa.
 
 ### 3.2 Formas de usar o aplicativo
 
@@ -70,8 +70,8 @@ O Checklist Digital tem as mesmas telas e os mesmos dados em qualquer forma de u
 
 | Forma de uso | Arquivo de instalação | Requisitos |
 | --- | --- | --- |
-| **Celular ou tablet Android** | Checklist-Digital-v01.04.12-2026.apk | Android 7.0 ou mais recente e Wi-Fi da empresa. |
-| **Computador Windows** | Checklist-Digital-Setup-1.4.12.exe | Windows 10 ou 11 (64 bits) conectado à rede da empresa. |
+| **Celular ou tablet Android** | Checklist-Digital-v01.04.12-2026.apk | Android 7.0 ou mais recente e internet (Wi-Fi ou 4G/5G). |
+| **Computador Windows** | Checklist-Digital-Setup-1.4.12.exe | Windows 10 ou 11 (64 bits) com internet. |
 | **Navegador** | Não precisa instalar. | Link fornecido pela empresa (Chrome ou Edge recomendados). |
 
 Os arquivos de instalação são distribuídos pela TI ou pelo responsável pelo sistema (por e-mail, pasta compartilhada, Drive ou mensagem). Instale apenas arquivos recebidos por esses canais oficiais.
@@ -486,7 +486,8 @@ Use as **setas** ao lado do nome do mês ou o campo **Período** para escolher o
 | O que aconteceu | O que fazer |
 | --- | --- |
 | Não consigo entrar. | Confira usuário e senha. Se a conta estiver inativa ou você esqueceu a senha, procure um supervisor ou a TI. |
-| “Erro de conexão com o servidor.” no celular ou no computador. | Confirme que está no **Wi-Fi ou na rede da empresa** (não use dados móveis). Se continuar, avise a TI: o servidor do sistema pode estar desligado. |
+| “Erro de conexão com o servidor.” no celular ou no computador. | Confira se o aparelho está com internet (abra qualquer site). Se estiver, aguarde 1 minuto e tente de novo (veja a linha abaixo). Se continuar, avise a TI. |
+| O primeiro acesso demora ou dá erro de conexão. | Quando o sistema fica um tempo sem uso, o servidor “adormece” e leva até 1 minuto para voltar. Aguarde e tente entrar de novo; depois disso ele responde normalmente. |
 | O celular não deixa instalar o .apk. | Autorize a instalação de apps desta fonte (passo 3 de 3.3). Se o Play Protect bloquear, use **Mais detalhes › Instalar assim mesmo**. |
 | “App não instalado” ao atualizar no celular. | Desinstale a versão anterior e instale o novo .apk. As informações do servidor não se perdem, mas as fotos das OS salvas no celular, sim. |
 | O Windows bloqueou o instalador. | Na tela “O Windows protegeu o computador”, clique em **Mais informações › Executar assim mesmo**. Se o antivírus da empresa bloquear, procure a TI. |

@@ -79,3 +79,4 @@ Thumbs.db
 
 # Segredos da API (senha do banco, JWT, SMTP)
 /server/.env
+/server/node_modules

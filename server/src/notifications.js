@@ -12,12 +12,17 @@ function getMailTransport() {
   const port = Number(process.env.MAIL_PORT || 587);
   const secure = String(process.env.MAIL_SECURE || '').toLowerCase() === 'true';
 
+  // MAIL_TLS_REJECT_UNAUTHORIZED=false aceita o certificado do servidor de e-mail mesmo
+  // vencido/inválido, apenas para o SMTP (sem afetar o banco e as demais conexões).
+  const validarCertificado = String(process.env.MAIL_TLS_REJECT_UNAUTHORIZED || 'true').toLowerCase() !== 'false';
+
   return nodemailer.createTransport({
     host,
     port,
     secure,
     requireTLS: !secure,
-    auth: { user, pass: password }
+    auth: { user, pass: password },
+    tls: { rejectUnauthorized: validarCertificado }
   });
 }
 
