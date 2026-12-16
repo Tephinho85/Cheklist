@@ -9,3 +9,13 @@ ion-item h2 {
 ion-item p + p {
   margin-top: 4px;
 }
+
+ion-item h2,
+ion-item p {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+ion-item ion-badge {
+  margin-top: 6px;
+}

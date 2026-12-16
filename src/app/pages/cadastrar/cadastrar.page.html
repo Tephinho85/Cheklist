@@ -9,17 +9,17 @@
         {{ modoEdicao ? 'Alterar Formulário Existente' : 'Criar Novo Formulário' }}
       </ion-title>
       <ion-buttons slot="end">
-        <ion-button fill="clear" (click)="abrirModalPesquisa()" title="Pesquisar Checklist Cadastrado">
+        <ion-button fill="clear" (click)="abrirModalPesquisa()" title="Pesquisar Checklist Cadastrado" aria-label="Pesquisar">
           <ion-icon slot="start" name="search-outline"></ion-icon>
-          Pesquisar
+          <span class="btn-text">Pesquisar</span>
         </ion-button>
-        <ion-button fill="clear" (click)="imprimirChecklist()" title="Imprimir Checklist">
+        <ion-button fill="clear" (click)="imprimirChecklist()" title="Imprimir Checklist" aria-label="Imprimir">
           <ion-icon slot="start" name="print-outline"></ion-icon>
-          Imprimir
+          <span class="btn-text">Imprimir</span>
         </ion-button>
-        <ion-button *ngIf="modoEdicao && podeCriarChecklist" fill="clear" (click)="limparParaNovoCadastro()" title="Novo Formulário">
+        <ion-button *ngIf="modoEdicao && podeCriarChecklist" fill="clear" (click)="limparParaNovoCadastro()" title="Novo Formulário" aria-label="Novo">
           <ion-icon slot="start" name="add-circle-outline"></ion-icon>
-          Novo
+          <span class="btn-text">Novo</span>
         </ion-button>
       </ion-buttons>
     </ion-toolbar>

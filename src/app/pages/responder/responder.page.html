@@ -21,7 +21,11 @@
       </div>
       <ion-progress-bar [value]="obterProgresso()" color="success"></ion-progress-bar>
     </div>
+  </ion-header>
 
+  <ion-content class="dark-content">
+    <!-- Seleção, ações e cabeçalho da ficha rolam junto com as perguntas,
+         para não ocupar metade da tela do celular. -->
     <!-- Novo Botão de Pesquisa (Substitui o Select) -->
     <div class="custom-select-card" style="margin-top: 10px; cursor: pointer;">
       <ion-item lines="none" detail="false" (click)="abrirPesquisa()" style="--background: transparent; cursor: pointer;">
@@ -66,9 +70,7 @@
         Limpar Ficha
       </ion-button>
     </div>
-  </ion-header>
 
-  <ion-content class="dark-content">
     <div *ngIf="checklistAtual" class="questions-list">
       <div *ngFor="let item of checklistAtual.itens">
         

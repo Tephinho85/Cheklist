@@ -73,7 +73,7 @@
       <span>{{ resultado.porChecklist.length }} tipos</span>
     </div>
     <div class="table-scroll">
-      <table>
+      <table class="responsive-table">
         <thead>
           <tr>
             <th>Checklist</th>
@@ -86,11 +86,11 @@
         </thead>
         <tbody>
           <tr *ngFor="let item of resultado.porChecklist">
-            <td><strong>{{ item.codigo }}</strong><br>{{ item.descricao }}</td>
-            <td>{{ item.area }}</td>
-            <td>{{ item.prevista ?? 'Sem meta' }}</td>
-            <td>{{ item.realizada }}</td>
-            <td>
+            <td data-label="Checklist"><strong>{{ item.codigo }}</strong><br>{{ item.descricao }}</td>
+            <td data-label="Área">{{ item.area }}</td>
+            <td data-label="Previstas">{{ item.prevista ?? 'Sem meta' }}</td>
+            <td data-label="Realizadas">{{ item.realizada }}</td>
+            <td data-label="Cumprimento">
               <div class="completion-cell">
                 <ion-badge [color]="item.cumprimento === null ? 'medium' : item.cumprimento >= 100 ? 'success' : 'warning'">
                   {{ percentual(item.cumprimento) }}
@@ -100,7 +100,7 @@
                 </div>
               </div>
             </td>
-            <td>{{ item.pendente ?? '—' }}</td>
+            <td data-label="Pendências">{{ item.pendente ?? '—' }}</td>
           </tr>
           <tr *ngIf="resultado.porChecklist.length === 0">
             <td colspan="6" class="empty-state">Nenhum checklist cadastrado.</td>

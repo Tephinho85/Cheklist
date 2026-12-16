@@ -21,3 +21,13 @@
   color: var(--ion-color-primary, #3880ff);
   font-weight: bold;
 }
+// No celular, a barra mostra só os ícones para o título caber.
+@media (max-width: 576px) {
+  .btn-text {
+    display: none;
+  }
+
+  ion-toolbar ion-button ion-icon[slot='start'] {
+    margin-inline-end: 0;
+  }
+}

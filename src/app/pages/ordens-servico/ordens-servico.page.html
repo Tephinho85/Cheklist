@@ -28,39 +28,44 @@
         <p>Gestor: {{ solicitacao.gestorNome }} · {{ solicitacao.gestorEmail }} · {{ solicitacao.gestorWhatsapp }}</p>
         <p>Solicitante: {{ solicitacao.solicitante }} · Abertura: {{ solicitacao.abertaEm | date:'dd/MM/yyyy HH:mm' }}</p>
         <p>Prazo: {{ solicitacao.prazoCorrecao ? formatarPrazo(solicitacao.prazoCorrecao) : 'Aguardando informação do gestor' }}</p>
-        <ion-badge [color]="solicitacao.status === 'CONCLUIDA' ? 'tertiary' : solicitacao.status === 'EM_ANDAMENTO' ? 'primary' : 'medium'">
-          {{ rotuloStatus(solicitacao.status) }}
-        </ion-badge>
-        <ion-badge [color]="corPrazo(categoriaPrazo(solicitacao))">{{ rotuloPrazo(categoriaPrazo(solicitacao)) }}</ion-badge>
-        <ion-badge [color]="solicitacao.notificacaoStatus === 'ENVIADA' ? 'success' : solicitacao.notificacaoStatus === 'FALHOU' ? 'danger' : 'warning'">
-          E-mail {{ solicitacao.notificacaoStatus }}
-        </ion-badge>
+        <div class="os-badges">
+          <ion-badge [color]="solicitacao.status === 'CONCLUIDA' ? 'tertiary' : solicitacao.status === 'EM_ANDAMENTO' ? 'primary' : 'medium'">
+            {{ rotuloStatus(solicitacao.status) }}
+          </ion-badge>
+          <ion-badge [color]="corPrazo(categoriaPrazo(solicitacao))">{{ rotuloPrazo(categoriaPrazo(solicitacao)) }}</ion-badge>
+          <ion-badge [color]="solicitacao.notificacaoStatus === 'ENVIADA' ? 'success' : solicitacao.notificacaoStatus === 'FALHOU' ? 'danger' : 'warning'">
+            E-mail {{ solicitacao.notificacaoStatus }}
+          </ion-badge>
+        </div>
+
+        <!-- Ações abaixo do conteúdo: quebram linha em telas estreitas (celular). -->
+        <div class="os-actions no-print">
+          <ion-button fill="outline" size="small" (click)="abrirDetalhes(solicitacao)">
+            <ion-icon slot="start" name="create-outline"></ion-icon>
+            {{ podeEditarOs ? 'Editar / acompanhar' : 'Acompanhar' }}
+          </ion-button>
+
+          <ion-button color="medium" fill="outline" size="small" (click)="imprimirOS(solicitacao)">
+            <ion-icon slot="start" name="print-outline"></ion-icon>
+            Imprimir OS
+          </ion-button>
+
+          <ion-button
+            *ngIf="solicitacao.notificacaoStatus !== 'ENVIADA'"
+            fill="clear"
+            size="small"
+            aria-label="Tentar enviar notificação novamente"
+            title="Reenviar e-mail"
+            (click)="reenviarNotificacao(solicitacao)">
+            <ion-icon slot="icon-only" name="send-outline"></ion-icon>
+          </ion-button>
+
+          <ion-button *ngIf="podeExcluirOs" color="danger" fill="clear" size="small"
+            [attr.aria-label]="'Excluir OS ' + solicitacao.numero" title="Excluir OS" (click)="excluirOs(solicitacao)">
+            <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+          </ion-button>
+        </div>
       </ion-label>
-
-      <ion-button class="no-print" slot="end" color="medium" fill="outline" size="small" (click)="imprimirOS(solicitacao)">
-        <ion-icon slot="start" name="print-outline"></ion-icon>
-        Imprimir OS
-      </ion-button>
-
-      <ion-button class="no-print" slot="end" fill="outline" size="small" (click)="abrirDetalhes(solicitacao)">
-        {{ podeEditarOs ? 'Editar / acompanhar' : 'Acompanhar' }}
-      </ion-button>
-
-      <ion-button *ngIf="podeExcluirOs" class="no-print" slot="end" color="danger" fill="clear" size="small"
-        [attr.aria-label]="'Excluir OS ' + solicitacao.numero" (click)="excluirOs(solicitacao)">
-        <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
-      </ion-button>
-
-      <ion-button
-        *ngIf="solicitacao.notificacaoStatus !== 'ENVIADA'"
-        class="no-print"
-        slot="end"
-        fill="clear"
-        size="small"
-        aria-label="Tentar enviar notificação novamente"
-        (click)="reenviarNotificacao(solicitacao)">
-        <ion-icon slot="icon-only" name="send-outline"></ion-icon>
-      </ion-button>
     </ion-item>
   </ion-list>
 

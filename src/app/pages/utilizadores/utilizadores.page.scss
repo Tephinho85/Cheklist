@@ -1,3 +1,13 @@
+ion-item h2,
+ion-item p {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+ion-item ion-badge {
+  margin-top: 6px;
+}
+
 .permission-heading,
 .permission-row {
   display: grid;

@@ -6,8 +6,27 @@ ion-item h2 {
   font-weight: 600;
 }
 
-ion-item p {
+ion-item p,
+ion-item h2 {
   white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+ion-item ion-label {
+  min-width: 0;
+}
+
+.os-badges,
+.os-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.os-actions ion-button {
+  margin: 0;
 }
 
 .os-summary {
