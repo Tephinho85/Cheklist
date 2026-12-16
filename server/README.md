@@ -20,7 +20,7 @@ Se a conta `ADMIN` já existia antes das últimas permissões de tela, execute `
 
 ### E-mail e alertas de OS
 
-Configure `MAIL_HOST`, `MAIL_PORT`, `MAIL_SECURE`, `MAIL_USER`, `MAIL_PASSWORD` e `MAIL_FROM` em `server/.env`. A fila persiste em `notification_jobs`; jobs são processados em lotes, com retentativas e deduplicação. Enquanto SMTP não estiver configurado, permanecem pendentes. O worker envia **somente e-mail**; WhatsApp não é chamado.
+Configure `MAIL_HOST`, `MAIL_PORT`, `MAIL_SECURE`, `MAIL_USER`, `MAIL_PASSWORD` e `MAIL_FROM` em `server/.env`. A fila persiste em `notification_jobs`; jobs são processados em lotes a cada 30 segundos, com até cinco tentativas. Enquanto SMTP não estiver configurado, permanecem pendentes. O remetente pode ser definido como `Protheus 12 no-reply <relatorios@grafile.com.br>`; confirme host, porta, criptografia e credenciais com a equipe de TI. O worker envia **somente e-mail**; WhatsApp não é chamado. Nunca versione nem compartilhe as credenciais SMTP.
 
 O worker verifica prazos próximos e vencidos a cada minuto. O período de aviso antecipado pode ser ajustado por `REMINDER_DAYS_BEFORE` (padrão 3). O processo API precisa permanecer ativo; para alta disponibilidade, mova o worker para um serviço separado ou scheduler gerenciado.
 
@@ -33,6 +33,8 @@ No Windows com PostgreSQL 13 instalado no caminho padrão, gere um backup com:
 ```
 
 O arquivo custom-format vai para `server/backups/` (ignorado pelo Git). Armazene uma cópia fora da máquina e teste a restauração periodicamente com `pg_restore` em uma base de teste. Em produção, configure retenção e backup automatizado no provedor PostgreSQL.
+
+As permissões de edição e exclusão são independentes para checklists, gestores, usuários e OS (`EDITAR_*` / `EXCLUIR_*`), além das permissões de acesso às telas. Na migração, permissões antigas de cadastro são convertidas para as operações equivalentes já existentes, preservando o acesso anterior. Somente supervisores podem administrar usuários. Após atualizar a API, execute `npm run migrate`; as permissões podem então ser ajustadas por usuário na tela **Gerenciar Usuários**. O Dashboard permanece somente para visualização.
 
 As rotas mutáveis geram eventos em `audit_events`; login tem limite de cinco tentativas a cada 15 minutos por processo.
 

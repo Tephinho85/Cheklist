@@ -1,23 +1,36 @@
 # Integração de notificações de OS
 
-O aplicativo é cliente Ionic e não envia e-mail nem WhatsApp diretamente. Configure `osNotificationEndpoint` nos arquivos `src/environments/environment.ts` e `src/environments/environment.prod.ts` com a URL HTTPS do backend responsável pelo envio.
+Quando uma resposta não conforme é selecionada, o aplicativo abre o formulário de OS para indicar o gestor responsável e confirmar a irregularidade e a correção. Ao confirmar, a API grava a OS e agenda um e-mail para o endereço do gestor. O aplicativo não envia e-mail diretamente.
 
-Ao criar uma solicitação ou tentar novamente, o app envia um `POST` JSON para essa URL:
+## Configuração do SMTP
 
-```json
-{
-  "channels": ["email", "whatsapp"],
-  "solicitacao": {
-    "id": "os-...",
-    "codigoChecklist": "000001",
-    "item": "1.1",
-    "gestorEmail": "gestor@example.com",
-    "gestorWhatsapp": "+5511999999999"
-  }
-}
+Configure estas variáveis no `server/.env`, no computador que executa a API:
+
+```env
+MAIL_HOST=mail.grafile.com.br
+MAIL_PORT=25
+MAIL_SECURE=false
+MAIL_USER=relatorios@grafile.com.br
+MAIL_PASSWORD=senha-ou-senha-de-aplicativo-fornecida-pela-TI
+MAIL_FROM="Protheus 12 no-reply <relatorios@grafile.com.br>"
 ```
 
-O backend deve validar a solicitação, enviar pelos dois canais usando credenciais mantidas somente no servidor e responder com HTTP `2xx` quando ambos os envios forem aceitos. Respostas não `2xx` ficam registradas como falha e podem ser reenviadas na tela de solicitações. Sem endpoint configurado, a OS permanece salva localmente com notificação pendente.
+Para a configuração informada pela TI (`mail.grafile.com.br`, porta `25`), use STARTTLS. O app exige a negociação TLS nessa conexão e mantém a validação do certificado; se o servidor não oferecer STARTTLS ou apresentar certificado inválido/vencido, o envio falhará até a equipe de TI corrigir o servidor.
+
+```env
+MAIL_HOST=mail.grafile.com.br
+MAIL_PORT=25
+MAIL_SECURE=false
+MAIL_USER=relatorios@grafile.com.br
+MAIL_PASSWORD=senha-ou-senha-de-aplicativo-fornecida-pela-TI
+MAIL_FROM="Protheus 12 no-reply <relatorios@grafile.com.br>"
+```
+
+A senha SMTP deve ser fornecida pela equipe de TI ou pelo administrador do e-mail. Não coloque senhas no código, no frontend ou neste documento, e não as envie por conversa. Depois de salvar as variáveis no `.env`, reinicie a API para carregar a configuração.
+
+Sem `MAIL_HOST`, `MAIL_USER` ou `MAIL_PASSWORD`, a OS continua sendo criada, mas a notificação fica pendente. O servidor tenta enviar os e-mails pendentes a cada 30 segundos, registra o sucesso na OS e repete falhas até cinco tentativas. O botão de reenvio agenda outra tentativa. A notificação implementada é por e-mail; WhatsApp não está integrado.
+
+O e-mail é enviado ao e-mail cadastrado no gestor responsável e inclui número da OS, checklist, item, área, irregularidade, correção, solicitante e data de abertura.
 
 ## Prazos e evidências
 
