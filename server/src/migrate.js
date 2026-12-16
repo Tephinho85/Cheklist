@@ -9,6 +9,7 @@ const schemaPath = new URL('../sql/001_schema.sql', import.meta.url);
 try {
   const schema = await readFile(fileURLToPath(schemaPath), 'utf8');
   await pool.query(schema);
+  await migrarPermissoesDeCadastro();
   await criarAdministradorInicial();
   console.log('Esquema PostgreSQL aplicado com sucesso.');
 } catch (error) {
@@ -16,6 +17,45 @@ try {
   process.exitCode = 1;
 } finally {
   await closePool();
+}
+
+async function migrarPermissoesDeCadastro() {
+  await pool.query(
+    `UPDATE app_users
+     SET screen_permissions = ARRAY(
+       SELECT DISTINCT permission
+       FROM unnest(
+         screen_permissions
+         || CASE WHEN screen_permissions @> ARRAY['CADASTRAR_CHECKLIST']::TEXT[]
+              THEN ARRAY['EDITAR_CHECKLIST', 'EXCLUIR_CHECKLIST']::TEXT[] ELSE ARRAY[]::TEXT[] END
+         || CASE WHEN screen_permissions @> ARRAY['GESTORES_AREA']::TEXT[]
+              THEN ARRAY['EDITAR_GESTOR', 'EXCLUIR_GESTOR']::TEXT[] ELSE ARRAY[]::TEXT[] END
+         || CASE WHEN screen_permissions @> ARRAY['ORDENS_SERVICO']::TEXT[]
+              THEN ARRAY['EDITAR_OS']::TEXT[] ELSE ARRAY[]::TEXT[] END
+         || CASE WHEN screen_permissions @> ARRAY['GERENCIAR_USUARIOS']::TEXT[]
+              THEN ARRAY['EDITAR_USUARIO', 'EXCLUIR_USUARIO']::TEXT[] ELSE ARRAY[]::TEXT[] END
+       ) AS permission
+     ),
+     updated_at = NOW()
+     WHERE screen_permissions && ARRAY[
+       'CADASTRAR_CHECKLIST', 'GESTORES_AREA', 'ORDENS_SERVICO', 'GERENCIAR_USUARIOS'
+     ]::TEXT[]`
+  );
+  await pool.query(
+     `UPDATE app_users
+      SET access_level = 'SUPERVISOR',
+          can_sign = TRUE,
+          screen_permissions = ARRAY[
+            'RESPONDER_CHECKLIST', 'CADASTRAR_CHECKLIST', 'GERENCIAR_USUARIOS',
+            'GESTORES_AREA', 'ORDENS_SERVICO', 'DASHBOARD_METAS',
+            'EDITAR_CHECKLIST', 'EXCLUIR_CHECKLIST',
+            'EDITAR_GESTOR', 'EXCLUIR_GESTOR',
+            'EDITAR_USUARIO', 'EXCLUIR_USUARIO',
+            'EDITAR_OS', 'EXCLUIR_OS'
+          ],
+          updated_at = NOW()
+      WHERE login = 'ADMIN'`
+  );
 }
 
 async function criarAdministradorInicial() {
@@ -32,7 +72,11 @@ async function criarAdministradorInicial() {
              SELECT DISTINCT permission
              FROM unnest(screen_permissions || ARRAY[
                'RESPONDER_CHECKLIST', 'CADASTRAR_CHECKLIST', 'GERENCIAR_USUARIOS',
-               'GESTORES_AREA', 'ORDENS_SERVICO', 'DASHBOARD_METAS'
+               'GESTORES_AREA', 'ORDENS_SERVICO', 'DASHBOARD_METAS',
+               'EDITAR_CHECKLIST', 'EXCLUIR_CHECKLIST',
+               'EDITAR_GESTOR', 'EXCLUIR_GESTOR',
+               'EDITAR_USUARIO', 'EXCLUIR_USUARIO',
+               'EDITAR_OS', 'EXCLUIR_OS'
              ]) AS permission
            ),
            updated_at = NOW()
@@ -54,7 +98,10 @@ async function criarAdministradorInicial() {
     `INSERT INTO app_users
       (id, login, password_hash, name, area, signature_profile, access_level, can_sign, screen_permissions, active)
      VALUES ($1, $2, $3, $4, $5, 'TITULAR', 'SUPERVISOR', TRUE,
-      ARRAY['RESPONDER_CHECKLIST', 'CADASTRAR_CHECKLIST', 'GERENCIAR_USUARIOS', 'GESTORES_AREA', 'ORDENS_SERVICO', 'DASHBOARD_METAS'], TRUE)
+      ARRAY['RESPONDER_CHECKLIST', 'CADASTRAR_CHECKLIST', 'GERENCIAR_USUARIOS',
+        'GESTORES_AREA', 'ORDENS_SERVICO', 'DASHBOARD_METAS',
+        'EDITAR_CHECKLIST', 'EXCLUIR_CHECKLIST', 'EDITAR_GESTOR', 'EXCLUIR_GESTOR',
+        'EDITAR_USUARIO', 'EXCLUIR_USUARIO', 'EDITAR_OS', 'EXCLUIR_OS'], TRUE)
      ON CONFLICT (login) DO NOTHING`,
     ['user-' + randomUUID(), adminLogin, passwordHash,
       BOOTSTRAP_ADMIN_NAME.trim(), BOOTSTRAP_ADMIN_AREA.trim()]

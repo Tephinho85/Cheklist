@@ -3,10 +3,20 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
+import { randomUUID } from 'node:crypto';
 import { pool, closePool } from './config.js';
-import { criarToken, verificarToken, verifyPassword } from './security.js';
+import { criarToken, hashPassword, verificarToken, verifyPassword } from './security.js';
+import { processarFilaNotificacoes, recuperarNotificacoesInterrompidas } from './notifications.js';
 
 const PORT = Number(process.env.API_PORT || 3000);
+const TODAS_PERMISSOES = [
+  'RESPONDER_CHECKLIST', 'CADASTRAR_CHECKLIST', 'GERENCIAR_USUARIOS',
+  'GESTORES_AREA', 'ORDENS_SERVICO', 'DASHBOARD_METAS',
+  'EDITAR_CHECKLIST', 'EXCLUIR_CHECKLIST',
+  'EDITAR_GESTOR', 'EXCLUIR_GESTOR',
+  'EDITAR_USUARIO', 'EXCLUIR_USUARIO',
+  'EDITAR_OS', 'EXCLUIR_OS'
+];
 
 const app = express();
 app.set('etag', false);
@@ -46,7 +56,8 @@ app.post('/api/auth/login', async (req, res) => {
 
   try {
     const { rows } = await pool.query(
-      `SELECT id, login, password_hash, name, area, signature_profile, can_sign
+      `SELECT id, login, password_hash, name, area, signature_profile, access_level,
+              can_sign, screen_permissions
        FROM app_users
        WHERE login = $1 AND active = TRUE
        LIMIT 1`,
@@ -73,6 +84,8 @@ app.post('/api/auth/login', async (req, res) => {
         setor: usuario.area,
         perfil: usuario.signature_profile,
         podeAssinar: usuario.can_sign,
+        accessLevel: usuario.login === 'ADMIN' ? 'SUPERVISOR' : usuario.access_level,
+        permissions: usuario.login === 'ADMIN' ? TODAS_PERMISSOES : (usuario.screen_permissions || []),
         name: usuario.name,
         sector: usuario.area
       }
@@ -94,14 +107,16 @@ api.use(async (req, res, next) => {
     if (!claims) return res.status(401).json({ error: 'Sessão inválida ou expirada.' });
 
     const { rows } = await pool.query(
-      `SELECT id, area, access_level, screen_permissions
+      `SELECT id, login, area, access_level, screen_permissions
        FROM app_users
        WHERE id = $1 AND active = TRUE`,
       [claims.sub]
     );
     if (!rows[0]) return res.status(401).json({ error: 'Usuário inativo ou inexistente.' });
 
-    req.user = rows[0];
+    req.user = rows[0].login === 'ADMIN'
+      ? { ...rows[0], access_level: 'SUPERVISOR', screen_permissions: TODAS_PERMISSOES }
+      : rows[0];
     next();
   } catch (error) {
     next(error);
@@ -110,17 +125,32 @@ api.use(async (req, res, next) => {
 
 function permitir(...permissions) {
   return (req, res, next) => {
+    if (req.user.login === 'ADMIN') return next();
     const granted = req.user.screen_permissions || [];
     if (permissions.some(permission => granted.includes(permission))) return next();
     return res.status(403).json({ error: 'Usuário sem permissão para esta operação.' });
   };
 }
 
+const PERMISSOES_DISPONIVEIS = new Set(TODAS_PERMISSOES);
+
+function exigirSupervisor(req, res, next) {
+  if (req.user.access_level === 'SUPERVISOR') return next();
+  return res.status(403).json({ error: 'Somente um supervisor pode gerenciar usuários.' });
+}
+
+function validarPermissoes(permissoes) {
+  return Array.isArray(permissoes) &&
+    permissoes.every(permission => typeof permission === 'string' && PERMISSOES_DISPONIVEIS.has(permission));
+}
+
 function areasIguais(areaA, areaB) {
   return String(areaA || '').trim().toLocaleUpperCase() === String(areaB || '').trim().toLocaleUpperCase();
 }
 
-api.get('/checklists', permitir('RESPONDER_CHECKLIST', 'CADASTRAR_CHECKLIST', 'DASHBOARD_METAS'), async (req, res) => {
+api.get('/checklists', permitir(
+  'RESPONDER_CHECKLIST', 'CADASTRAR_CHECKLIST', 'DASHBOARD_METAS', 'EDITAR_CHECKLIST', 'EXCLUIR_CHECKLIST'
+), async (req, res) => {
   const values = [];
   const where = req.user.access_level === 'SUPERVISOR'
     ? ''
@@ -133,30 +163,58 @@ api.get('/checklists', permitir('RESPONDER_CHECKLIST', 'CADASTRAR_CHECKLIST', 'D
   res.json(rows);
 });
 
-api.put('/checklists/:code', permitir('CADASTRAR_CHECKLIST'), async (req, res) => {
+api.post('/checklists', permitir('CADASTRAR_CHECKLIST'), async (req, res) => {
+  const body = req.body || {};
+  const code = body.code ?? body.codigo;
+  const area = body.sector ?? body.setor;
+  const description = body.description ?? body.descricao;
+  const revision = body.revision ?? body.revisao;
+  const items = body.items ?? body.itens;
+  if (!code || !description || !revision || !area || !Array.isArray(items)) {
+    return res.status(400).json({ error: 'Dados do checklist incompletos ou inválidos.' });
+  }
+  if (req.user.access_level !== 'SUPERVISOR' && !areasIguais(area, req.user.area)) {
+    return res.status(403).json({ error: 'Sem permissão para cadastrar checklists em outra área.' });
+  }
+  const { rows } = await pool.query(
+    `INSERT INTO checklists (code, revision, description, area, monthly_inspection_goal, items)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (code) DO NOTHING
+     RETURNING code, revision, description, area AS sector, monthly_inspection_goal, items`,
+    [code, revision, description, area,
+      Number(body.monthly_inspection_goal ?? body.metaInspecoesMensais) || 0, JSON.stringify(items)]
+  );
+  if (!rows[0]) return res.status(409).json({ error: 'Já existe um checklist com este código.' });
+  res.status(201).json(rows[0]);
+});
+
+api.put('/checklists/:code', permitir('EDITAR_CHECKLIST'), async (req, res) => {
   const body = req.body || {};
   const area = body.sector ?? body.setor;
-  if (!req.params.code || !body.description || !body.revision || !area || !Array.isArray(body.items)) {
+  const description = body.description ?? body.descricao;
+  const revision = body.revision ?? body.revisao;
+  const items = body.items ?? body.itens;
+  if (!req.params.code || !description || !revision || !area || !Array.isArray(items)) {
     return res.status(400).json({ error: 'Dados do checklist incompletos ou inválidos.' });
   }
   if (req.user.access_level !== 'SUPERVISOR' && !areasIguais(area, req.user.area)) {
     return res.status(403).json({ error: 'Sem permissão para alterar checklists de outra área.' });
   }
   const { rows } = await pool.query(
-    `INSERT INTO checklists (code, revision, description, area, monthly_inspection_goal, items)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     ON CONFLICT (code) DO UPDATE SET revision = EXCLUDED.revision,
-       description = EXCLUDED.description, area = EXCLUDED.area,
-       monthly_inspection_goal = EXCLUDED.monthly_inspection_goal,
-       items = EXCLUDED.items, updated_at = NOW()
+    `UPDATE checklists
+     SET revision = $2, description = $3, area = $4, monthly_inspection_goal = $5,
+         items = $6, updated_at = NOW()
+     WHERE code = $1 AND ($7 = 'SUPERVISOR' OR UPPER(BTRIM(area)) = UPPER(BTRIM($8)))
      RETURNING code, revision, description, area AS sector, monthly_inspection_goal, items`,
-    [req.params.code, body.revision, body.description, area,
-      Number(body.monthly_inspection_goal) || 0, JSON.stringify(body.items)]
+    [req.params.code, revision, description, area,
+      Number(body.monthly_inspection_goal ?? body.metaInspecoesMensais) || 0,
+      JSON.stringify(items), req.user.access_level, req.user.area]
   );
+  if (!rows[0]) return res.status(404).json({ error: 'Checklist não encontrado para esta área.' });
   res.json(rows[0]);
 });
 
-api.delete('/checklists/:code', permitir('CADASTRAR_CHECKLIST'), async (req, res) => {
+api.delete('/checklists/:code', permitir('EXCLUIR_CHECKLIST'), async (req, res) => {
   const { rowCount } = await pool.query(
     `DELETE FROM checklists
      WHERE code = $1 AND ($2 = 'SUPERVISOR' OR UPPER(BTRIM(area)) = UPPER(BTRIM($3)))`,
@@ -210,7 +268,141 @@ api.post('/inspections', permitir('RESPONDER_CHECKLIST'), async (req, res) => {
   res.status(201).json(rows[0]);
 });
 
-api.get('/managers', permitir('GESTORES_AREA', 'RESPONDER_CHECKLIST', 'ORDENS_SERVICO'), async (req, res) => {
+api.get('/users', permitir('GERENCIAR_USUARIOS', 'EDITAR_USUARIO', 'EXCLUIR_USUARIO'), exigirSupervisor, async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT id, login, name, area, signature_profile, access_level, can_sign,
+            screen_permissions, active
+     FROM app_users ORDER BY name, login`
+  );
+  res.json(rows);
+});
+
+api.post('/users', permitir('GERENCIAR_USUARIOS'), exigirSupervisor, async (req, res) => {
+  const body = req.body || {};
+  const login = String(body.login || '').trim().toUpperCase();
+  const name = String(body.name ?? body.nome ?? '').trim();
+  const area = String(body.area ?? body.setor ?? '').trim();
+  const signatureProfile = body.signature_profile ?? body.perfil;
+  const accessLevel = body.access_level ?? body.accessLevel ?? 'OPERADOR';
+  const permissions = body.screen_permissions ?? body.permissions ?? [];
+  const password = body.password;
+
+  if (!login || !name || !area || !['TITULAR', 'AUXILIAR'].includes(signatureProfile) ||
+      !['OPERADOR', 'SUPERVISOR'].includes(accessLevel) || typeof password !== 'string' ||
+      password.length < 12 || !validarPermissoes(permissions)) {
+    return res.status(400).json({ error: 'Dados inválidos. A senha deve ter ao menos 12 caracteres e as permissões devem ser válidas.' });
+  }
+
+  const passwordHash = await hashPassword(password);
+  const { rows } = await pool.query(
+    `INSERT INTO app_users
+       (id, login, password_hash, name, area, signature_profile, access_level,
+        can_sign, screen_permissions, active)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+     ON CONFLICT (login) DO NOTHING
+     RETURNING id, login, name, area, signature_profile, access_level, can_sign,
+               screen_permissions, active`,
+    [`user-${randomUUID()}`, login, passwordHash, name, area, signatureProfile, accessLevel,
+      Boolean(body.can_sign ?? body.podeAssinar), permissions, body.active ?? body.ativo ?? true]
+  );
+  if (!rows[0]) return res.status(409).json({ error: 'Já existe um usuário com este login.' });
+  res.status(201).json(rows[0]);
+});
+
+api.put('/users/:id', permitir('EDITAR_USUARIO'), exigirSupervisor, async (req, res) => {
+  const body = req.body || {};
+  let login = String(body.login || '').trim().toUpperCase();
+  const name = String(body.name ?? body.nome ?? '').trim();
+  const area = String(body.area ?? body.setor ?? '').trim();
+  const signatureProfile = body.signature_profile ?? body.perfil;
+  let accessLevel = body.access_level ?? body.accessLevel;
+  let permissions = body.screen_permissions ?? body.permissions;
+  let active = body.active ?? body.ativo;
+  let canSign = Boolean(body.can_sign ?? body.podeAssinar);
+  const password = body.password || null;
+
+  if (!login || !name || !area || !['TITULAR', 'AUXILIAR'].includes(signatureProfile) ||
+      !['OPERADOR', 'SUPERVISOR'].includes(accessLevel) || !validarPermissoes(permissions) ||
+      (password !== null && (typeof password !== 'string' || password.length < 12))) {
+    return res.status(400).json({ error: 'Dados inválidos. Se informada, a senha deve ter ao menos 12 caracteres.' });
+  }
+
+  const targetResult = await pool.query(
+    'SELECT id, login, access_level, active FROM app_users WHERE id = $1',
+    [req.params.id]
+  );
+  const target = targetResult.rows[0];
+  if (!target) return res.status(404).json({ error: 'Usuário não encontrado.' });
+  if (target.login === 'ADMIN') {
+    login = 'ADMIN';
+    accessLevel = 'SUPERVISOR';
+    permissions = TODAS_PERMISSOES;
+    active = target.active;
+    canSign = true;
+  }
+  if (target.id === req.user.id && target.login !== 'ADMIN' &&
+      (accessLevel !== target.access_level || (active ?? true) !== target.active)) {
+    return res.status(400).json({ error: 'Não é permitido alterar o próprio nível de acesso ou inativar a própria conta.' });
+  }
+
+  if (target.login !== 'ADMIN' && target.access_level === 'SUPERVISOR' &&
+      (accessLevel !== 'SUPERVISOR' || !(active ?? true))) {
+    const { rows: supervisors } = await pool.query(
+      `SELECT COUNT(*)::integer AS total
+       FROM app_users WHERE access_level = 'SUPERVISOR' AND active = TRUE AND id <> $1`,
+      [target.id]
+    );
+    if (supervisors[0].total === 0) {
+      return res.status(409).json({ error: 'Não é possível remover o último supervisor ativo.' });
+    }
+  }
+
+  const passwordHash = password ? await hashPassword(password) : null;
+  const { rows } = await pool.query(
+    `UPDATE app_users
+     SET login = $2, name = $3, area = $4, signature_profile = $5, access_level = $6,
+         can_sign = $7, screen_permissions = $8, active = $9,
+         password_hash = COALESCE($10, password_hash), updated_at = NOW()
+     WHERE id = $1
+     RETURNING id, login, name, area, signature_profile, access_level, can_sign,
+               screen_permissions, active`,
+    [target.id, login, name, area, signatureProfile, accessLevel,
+      canSign, permissions, active ?? target.active,
+      passwordHash]
+  );
+  res.json(rows[0]);
+});
+
+api.delete('/users/:id', permitir('EXCLUIR_USUARIO'), exigirSupervisor, async (req, res) => {
+  if (req.params.id === req.user.id) {
+    return res.status(400).json({ error: 'Não é permitido excluir o próprio usuário.' });
+  }
+  const targetResult = await pool.query(
+    'SELECT id, login, access_level, active FROM app_users WHERE id = $1',
+    [req.params.id]
+  );
+  const target = targetResult.rows[0];
+  if (!target) return res.status(404).json({ error: 'Usuário não encontrado.' });
+  if (target.login === 'ADMIN') {
+    return res.status(409).json({ error: 'O usuário administrador principal não pode ser excluído.' });
+  }
+  if (target.access_level === 'SUPERVISOR' && target.active) {
+    const { rows: supervisors } = await pool.query(
+      `SELECT COUNT(*)::integer AS total
+       FROM app_users WHERE access_level = 'SUPERVISOR' AND active = TRUE AND id <> $1`,
+      [target.id]
+    );
+    if (supervisors[0].total === 0) {
+      return res.status(409).json({ error: 'Não é possível excluir o último supervisor ativo.' });
+    }
+  }
+  await pool.query('DELETE FROM app_users WHERE id = $1', [target.id]);
+  res.status(204).end();
+});
+
+api.get('/managers', permitir(
+  'GESTORES_AREA', 'RESPONDER_CHECKLIST', 'ORDENS_SERVICO', 'EDITAR_GESTOR', 'EXCLUIR_GESTOR'
+), async (req, res) => {
   const values = [];
   const where = req.user.access_level === 'SUPERVISOR'
     ? ''
@@ -223,7 +415,28 @@ api.get('/managers', permitir('GESTORES_AREA', 'RESPONDER_CHECKLIST', 'ORDENS_SE
   res.json(rows);
 });
 
-api.put('/managers/:id', permitir('GESTORES_AREA'), async (req, res) => {
+api.post('/managers', permitir('GESTORES_AREA'), async (req, res) => {
+  const body = req.body || {};
+  const name = body.name ?? body.nome;
+  const id = body.id || `manager-${randomUUID()}`;
+  if (!name || !body.area || !body.email || !body.whatsapp) {
+    return res.status(400).json({ error: 'Dados do gestor incompletos ou inválidos.' });
+  }
+  if (req.user.access_level !== 'SUPERVISOR' && !areasIguais(body.area, req.user.area)) {
+    return res.status(403).json({ error: 'Sem permissão para alterar gestores de outra área.' });
+  }
+  const { rows } = await pool.query(
+    `INSERT INTO area_managers (id, name, area, email, whatsapp, active)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (id) DO NOTHING
+     RETURNING id, name, area, email, whatsapp, active`,
+    [id, name, body.area, body.email, body.whatsapp, body.active ?? body.ativo ?? true]
+  );
+  if (!rows[0]) return res.status(409).json({ error: 'Já existe um gestor com este identificador.' });
+  res.status(201).json(rows[0]);
+});
+
+api.put('/managers/:id', permitir('EDITAR_GESTOR'), async (req, res) => {
   const body = req.body || {};
   const name = body.name ?? body.nome;
   if (!req.params.id || !name || !body.area || !body.email || !body.whatsapp) {
@@ -233,18 +446,18 @@ api.put('/managers/:id', permitir('GESTORES_AREA'), async (req, res) => {
     return res.status(403).json({ error: 'Sem permissão para alterar gestores de outra área.' });
   }
   const { rows } = await pool.query(
-    `INSERT INTO area_managers (id, name, area, email, whatsapp, active)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, area = EXCLUDED.area,
-       email = EXCLUDED.email, whatsapp = EXCLUDED.whatsapp, active = EXCLUDED.active,
-       updated_at = NOW()
+    `UPDATE area_managers
+     SET name = $2, area = $3, email = $4, whatsapp = $5, active = $6, updated_at = NOW()
+     WHERE id = $1 AND ($7 = 'SUPERVISOR' OR UPPER(BTRIM(area)) = UPPER(BTRIM($8)))
      RETURNING id, name, area, email, whatsapp, active`,
-    [req.params.id, name, body.area, body.email, body.whatsapp, body.active ?? body.ativo ?? true]
+    [req.params.id, name, body.area, body.email, body.whatsapp,
+      body.active ?? body.ativo ?? true, req.user.access_level, req.user.area]
   );
+  if (!rows[0]) return res.status(404).json({ error: 'Gestor não encontrado para esta área.' });
   res.json(rows[0]);
 });
 
-api.delete('/managers/:id', permitir('GESTORES_AREA'), async (req, res) => {
+api.delete('/managers/:id', permitir('EXCLUIR_GESTOR'), async (req, res) => {
   const { rowCount } = await pool.query(
     `DELETE FROM area_managers
      WHERE id = $1 AND ($2 = 'SUPERVISOR' OR UPPER(BTRIM(area)) = UPPER(BTRIM($3)))`,
@@ -254,7 +467,7 @@ api.delete('/managers/:id', permitir('GESTORES_AREA'), async (req, res) => {
   res.status(204).end();
 });
 
-api.get('/service-orders', permitir('ORDENS_SERVICO'), async (req, res) => {
+api.get('/service-orders', permitir('ORDENS_SERVICO', 'EDITAR_OS', 'EXCLUIR_OS'), async (req, res) => {
   const values = [];
   const where = req.user.access_level === 'SUPERVISOR'
     ? ''
@@ -313,8 +526,15 @@ api.post('/service-orders', permitir('ORDENS_SERVICO', 'RESPONDER_CHECKLIST'), a
            WHERE number LIKE $2 AND number ~ '^[A-Z]+-[0-9]{4}-[0-9]+$'
          ), 0) + 1)
        ON CONFLICT (year) DO UPDATE
-         SET last_number = service_order_counters.last_number + 1
-       RETURNING last_number`,
+           SET last_number = GREATEST(
+             service_order_counters.last_number,
+             COALESCE((
+               SELECT MAX((regexp_match(number, '([0-9]+)$'))[1]::integer)
+               FROM service_orders
+               WHERE number LIKE $2 AND number ~ '^[A-Z]+-[0-9]{4}-[0-9]+$'
+             ), 0)
+           ) + 1
+         RETURNING last_number`,
       [year, `OS-${year}-%`]
     );
     const number = `OS-${year}-${String(counter.rows[0].last_number).padStart(5, '0')}`;
@@ -336,6 +556,12 @@ api.post('/service-orders', permitir('ORDENS_SERVICO', 'RESPONDER_CHECKLIST'), a
         body.dataConclusao || null, body.status, body.notificacaoStatus || 'PENDENTE',
         JSON.stringify(body.historico), body.observacoes || '']
     );
+    await client.query(
+      `INSERT INTO notification_jobs (service_order_id, job_type, dedupe_key)
+       VALUES ($1, 'OS_OPENED', $2)
+       ON CONFLICT (dedupe_key) DO NOTHING`,
+      [body.id, `OS_OPENED:${body.id}`]
+    );
     await client.query('COMMIT');
     res.status(201).json(rows[0]);
   } catch (error) {
@@ -346,7 +572,42 @@ api.post('/service-orders', permitir('ORDENS_SERVICO', 'RESPONDER_CHECKLIST'), a
   }
 });
 
-api.patch('/service-orders/:id', permitir('ORDENS_SERVICO'), async (req, res) => {
+api.post('/service-orders/:id/notifications/retry', permitir('ORDENS_SERVICO', 'RESPONDER_CHECKLIST'), async (req, res) => {
+  const values = [req.params.id];
+  let areaScope = '';
+  if (req.user.access_level !== 'SUPERVISOR') {
+    values.push(req.user.area);
+    areaScope = `AND UPPER(BTRIM(area)) = UPPER(BTRIM($${values.length}))`;
+  }
+  const orderResult = await pool.query(
+    `SELECT id FROM service_orders WHERE id = $1 ${areaScope}`,
+    values
+  );
+  if (!orderResult.rows[0]) return res.status(404).json({ error: 'Ordem de serviço não encontrada.' });
+
+  const dedupeKey = `OS_OPENED:${req.params.id}`;
+  const { rows } = await pool.query(
+    `INSERT INTO notification_jobs (service_order_id, job_type, dedupe_key)
+     VALUES ($1, 'OS_OPENED', $2)
+     ON CONFLICT (dedupe_key) DO UPDATE
+       SET status = 'PENDING', attempts = 0, next_attempt_at = NOW(),
+           processing_started_at = NULL, last_error = NULL, sent_at = NULL
+       WHERE notification_jobs.status NOT IN ('PROCESSING', 'SENT')
+     RETURNING id`,
+    [req.params.id, dedupeKey]
+  );
+  if (!rows[0]) return res.status(409).json({ error: 'O envio já foi concluído ou está em processamento.' });
+
+  await pool.query(
+    `UPDATE service_orders
+     SET notification_status = 'PENDENTE', updated_at = NOW()
+     WHERE id = $1`,
+    [req.params.id]
+  );
+  res.status(202).json({ queued: true });
+});
+
+api.patch('/service-orders/:id', permitir('EDITAR_OS'), async (req, res) => {
   const patch = req.body || {};
   const fields = [
     ['status', 'status'],
@@ -388,6 +649,18 @@ api.patch('/service-orders/:id', permitir('ORDENS_SERVICO'), async (req, res) =>
   );
   if (!rows[0]) return res.status(404).json({ error: 'Ordem de serviço não encontrada.' });
   res.json(rows[0]);
+});
+
+api.delete('/service-orders/:id', permitir('EXCLUIR_OS'), async (req, res) => {
+  const values = [req.params.id];
+  let where = 'id = $1';
+  if (req.user.access_level !== 'SUPERVISOR') {
+    values.push(req.user.area);
+    where += ` AND UPPER(BTRIM(area)) = UPPER(BTRIM($${values.length}))`;
+  }
+  const { rowCount } = await pool.query(`DELETE FROM service_orders WHERE ${where}`, values);
+  if (!rowCount) return res.status(404).json({ error: 'Ordem de serviço não encontrada.' });
+  res.status(204).end();
 });
 
 api.get('/dashboard', permitir('DASHBOARD_METAS'), async (req, res) => {
@@ -504,12 +777,38 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'erro interno' });
 });
 
+let processamentoNotificacoesAtivo = false;
+let recuperacaoFilaConcluida = false;
+
+async function executarWorkerNotificacoes() {
+  if (processamentoNotificacoesAtivo) return;
+  processamentoNotificacoesAtivo = true;
+  try {
+    if (!recuperacaoFilaConcluida) {
+      await recuperarNotificacoesInterrompidas();
+      recuperacaoFilaConcluida = true;
+    }
+    await processarFilaNotificacoes();
+  } catch (error) {
+    console.error('[email] Falha ao processar a fila de notificações:', error);
+  } finally {
+    processamentoNotificacoesAtivo = false;
+  }
+}
+
 const server = app.listen(PORT, () => {
   console.log(`🚀 API em http://localhost:${PORT}`);
+  if (!process.env.MAIL_HOST || !process.env.MAIL_USER || !process.env.MAIL_PASSWORD) {
+    console.warn('[email] SMTP não configurado. Notificações de OS permanecerão pendentes.');
+  }
+  void executarWorkerNotificacoes();
 });
+const notificationTimer = setInterval(() => void executarWorkerNotificacoes(), 30_000);
+notificationTimer.unref();
 
 async function shutdown(sig) {
   console.log(`${sig} recebido, encerrando...`);
+  clearInterval(notificationTimer);
   server.close(async () => {
     try { await closePool(); } finally { process.exit(0); }
   });
