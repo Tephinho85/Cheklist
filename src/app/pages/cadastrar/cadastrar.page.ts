@@ -3,14 +3,15 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
-  IonButton, IonButtons, IonCheckbox, IonContent, IonFooter, IonHeader,
+  AlertController, IonButton, IonButtons, IonCheckbox, IonContent, IonFooter, IonHeader,
   IonIcon, IonInput, IonItem, IonLabel, IonList, IonMenuButton, IonModal,
   IonSearchbar, IonSelect, IonSelectOption, IonTitle, IonToolbar, ToastController
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { addOutline, addCircleOutline, closeOutline, printOutline, saveOutline, searchOutline, trashOutline } from 'ionicons/icons';
+import { addOutline, addCircleOutline, closeOutline, createOutline, printOutline, saveOutline, searchOutline, trashOutline } from 'ionicons/icons';
 import { Checklist, ItemChecklist } from '../../models/checklist.model';
 import { ChecklistStorageService } from '../../services/checklist-storage.service';
+import { AuthService } from '../../services/auth.service';
 import { PdfService } from '../../services/pdf.service';
 import { UppercaseInputDirective } from '../../directives/uppercase-input.directive';
 import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
@@ -40,9 +41,23 @@ export class CadastrarPage implements OnInit {
   private readonly storageService = inject(ChecklistStorageService);
   private readonly pdfService = inject(PdfService);
   private readonly toastController = inject(ToastController);
+  private readonly alertController = inject(AlertController);
+  private readonly authService = inject(AuthService);
+
+  get podeCriarChecklist(): boolean {
+    return this.authService.temPermissao('CADASTRAR_CHECKLIST');
+  }
+
+  get podeEditarChecklist(): boolean {
+    return this.authService.temPermissao('EDITAR_CHECKLIST');
+  }
+
+  get podeExcluirChecklist(): boolean {
+    return this.authService.temPermissao('EXCLUIR_CHECKLIST');
+  }
 
   constructor() {
-    addIcons({ addOutline, addCircleOutline, closeOutline, printOutline, saveOutline, searchOutline, trashOutline });
+    addIcons({ addOutline, addCircleOutline, closeOutline, createOutline, printOutline, saveOutline, searchOutline, trashOutline });
   }
 
   async ngOnInit(): Promise<void> {
@@ -124,6 +139,7 @@ export class CadastrarPage implements OnInit {
   }
 
   selecionarChecklistParaEdicao(checklist: Checklist): void {
+    if (!this.podeEditarChecklist) return;
     this.carregarChecklistNoFormulario(checklist);
     this.fecharModalPesquisa();
   }
@@ -184,6 +200,10 @@ export class CadastrarPage implements OnInit {
   }
 
   async salvarNovoChecklist(): Promise<void> {
+    if (this.modoEdicao ? !this.podeEditarChecklist : !this.podeCriarChecklist) {
+      await this.mostrarToast('Você não tem permissão para salvar este checklist.', 'danger');
+      return;
+    }
     if (this.novoChecklistForm.invalid) {
       this.novoChecklistForm.markAllAsTouched();
       await this.mostrarToast('Preencha todos os campos obrigatórios do formulário.', 'warning');
@@ -193,7 +213,7 @@ export class CadastrarPage implements OnInit {
     const checklist = this.montarObjetoChecklist();
 
     try {
-      await this.storageService.salvarChecklistNaApi(checklist);
+      await this.storageService.salvarChecklistNaApi(checklist, this.modoEdicao);
       this.checklistsCadastrados = this.storageService.getChecklists();
       this.modoEdicao = true;
       this.codigoChecklistEdicao = checklist.codigo;
@@ -202,6 +222,33 @@ export class CadastrarPage implements OnInit {
       console.error('Erro ao salvar checklist:', error);
       await this.mostrarToast(error.error?.error || 'Erro ao salvar checklist no banco.', 'danger');
     }
+  }
+
+  async excluirChecklist(checklist: Checklist): Promise<void> {
+    if (!this.podeExcluirChecklist) return;
+    const alert = await this.alertController.create({
+      header: 'Excluir checklist',
+      message: `Deseja excluir o checklist [${checklist.codigo}] ${checklist.descricao}?`,
+      buttons: [
+        { text: 'Cancelar', role: 'cancel' },
+        {
+          text: 'Excluir',
+          role: 'destructive',
+          handler: async () => {
+            try {
+              await this.storageService.excluirChecklistNaApi(checklist.codigo);
+              this.checklistsCadastrados = this.storageService.getChecklists();
+              if (this.codigoChecklistEdicao === checklist.codigo) this.limparParaNovoCadastro();
+              await this.mostrarToast('Checklist excluído.', 'success');
+            } catch (error: any) {
+              console.error('Erro ao excluir checklist:', error);
+              await this.mostrarToast(error.error?.error || 'Erro ao excluir checklist.', 'danger');
+            }
+          }
+        }
+      ]
+    });
+    await alert.present();
   }
 
   imprimirChecklist(): void {

@@ -15,7 +15,6 @@ import { PdfService } from '../../services/pdf.service';
 import { ChecklistStorageService } from '../../services/checklist-storage.service';
 import { Checklist, GestorArea, HistoricoInspecao, ItemChecklist, SolicitacaoOs } from '../../models/checklist.model';
 import { GestorOsStorageService } from '../../services/gestor-os-storage.service';
-import { OsNotificationService } from '../../services/os-notification.service';
 import { AuthService } from '../../services/auth.service';
 import { UppercaseInputDirective } from '../../directives/uppercase-input.directive';
 import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
@@ -41,14 +40,19 @@ export class ResponderPage implements OnInit {
   checklistSelecionado = '000001';
   carregando = true;
   exibirModalHistorico = false;
+  carregandoHistorico = false;
   exibirModalSolicitacaoOs = false;
   exibirModalPesquisa = false;
   termoPesquisa = '';
+  termoPesquisaHistorico = '';
   historicoInspecoes: HistoricoInspecao[] = [];
   checklistsCollection: Checklist[] = [];
   gestores: GestorArea[] = [];
   itemOsSelecionado: ItemChecklist | null = null;
   solicitacaoOsForm!: FormGroup;
+  private readonly ordensCriadasPorItem = new Map<string, string>();
+  private readonly inspecoesSemResumoOs = new Set<string>();
+  private preparandoSolicitacaoOs = false;
   private readonly inspecoesEmAndamento = new Map<string, string>();
   private carregamentoDados: Promise<void> | null = null;
 
@@ -60,7 +64,6 @@ export class ResponderPage implements OnInit {
   private pdfService = inject(PdfService);
   private storageService = inject(ChecklistStorageService);
   private gestorOsStorage = inject(GestorOsStorageService);
-  private osNotificationService = inject(OsNotificationService);
   private authService = inject(AuthService);
   
   constructor() {
@@ -110,8 +113,8 @@ export class ResponderPage implements OnInit {
       matSetor: '',
       setor: '',
       data: new Date().toLocaleDateString('pt-BR'),
-      observacoesRonda: '',
-      ordensServico: '',
+      observacoesRonda: normalizarTextoMaiusculo(formValues.observacoesRonda),
+      ordensServico: normalizarTextoMaiusculo(formValues.ordensServico),
       respostas: mapaRespostas
     };
 
@@ -178,6 +181,24 @@ export class ResponderPage implements OnInit {
     );
   }
 
+  get historicoFiltrado(): HistoricoInspecao[] {
+    const termo = this.termoPesquisaHistorico.trim().toLocaleLowerCase('pt-BR');
+    if (!termo) return this.historicoInspecoes;
+
+    return this.historicoInspecoes.filter(inspecao =>
+      [
+        inspecao.codigoChecklist,
+        inspecao.descricao,
+        inspecao.responsavel || '',
+        new Date(inspecao.dataExecucao).toLocaleString('pt-BR')
+      ].some(valor => valor.toLocaleLowerCase('pt-BR').includes(termo))
+    );
+  }
+
+  filtrarHistorico(event: CustomEvent<{ value?: string | null }>): void {
+    this.termoPesquisaHistorico = event.detail.value || '';
+  }
+
   abrirPesquisa() {
     this.termoPesquisa = '';
     this.exibirModalPesquisa = true;
@@ -203,6 +224,8 @@ export class ResponderPage implements OnInit {
 
   construirFormularioExecucao() {
     const group: any = {};
+    group.observacoesRonda = [''];
+    group.ordensServico = [this.obterResumoOrdensServico(this.checklistSelecionado)];
     this.checklistsCollection.forEach(checklist => {
       checklist.itens.forEach((item) => {
         if (item.tipoResposta) {
@@ -238,6 +261,7 @@ export class ResponderPage implements OnInit {
   limparRespostas() {
     if (!this.checklistAtual) return;
 
+    this.checklistForm.get('observacoesRonda')?.reset('');
     this.checklistAtual.itens.forEach((item) => {
       if (item.tipoResposta) {
         const chaveResp = this.obterChaveSanitizada('resposta', this.checklistAtual!.codigo, item.item);
@@ -316,16 +340,51 @@ export class ResponderPage implements OnInit {
     }
   }
 
-  isRespostaNaoConforme(itemNum: string): boolean {
-    if (!this.checklistAtual || !this.checklistForm) return false;
-    const chaveResposta = this.obterChaveSanitizada('resposta', this.checklistAtual.codigo, itemNum);
-    const resposta = String(this.checklistForm.get(chaveResposta)?.value || '').trim().toLowerCase();
+  async aoAlterarResposta(item: ItemChecklist, valorSelecionado: any): Promise<void> {
+    if (!this.checklistAtual || !this.checklistForm) return;
+    const controle = this.checklistForm.get(
+      this.obterChaveSanitizada('resposta', this.checklistAtual.codigo, item.item)
+    );
+    if (controle && controle.value !== valorSelecionado) {
+      controle.setValue(valorSelecionado);
+    }
+    this.verificarObrigatoriedadeObservacao(item.item, valorSelecionado);
+    if (this.valorNaoConforme(valorSelecionado)) {
+      await this.abrirSolicitacaoOs(item, valorSelecionado);
+    }
+  }
+
+  private valorNaoConforme(valor: unknown): boolean {
+    const resposta = String(valor || '').trim().toLocaleLowerCase('pt-BR');
     return resposta === 'não conforme' || resposta === 'nao conforme' || resposta === 'nc';
   }
 
-  async abrirSolicitacaoOs(item: ItemChecklist): Promise<void> {
+  isRespostaNaoConforme(itemNum: string): boolean {
+    if (!this.checklistAtual || !this.checklistForm) return false;
+    const chaveResposta = this.obterChaveSanitizada('resposta', this.checklistAtual.codigo, itemNum);
+    return this.valorNaoConforme(this.checklistForm.get(chaveResposta)?.value);
+  }
+
+  osCriadaParaItem(itemNum: string): string | null {
     const checklist = this.checklistAtual;
-    if (!checklist || !this.isRespostaNaoConforme(item.item)) return;
+    if (!checklist || !this.isRespostaNaoConforme(itemNum)) return null;
+    return this.ordensCriadasPorItem.get(this.chaveItemOs(checklist.codigo, itemNum)) || null;
+  }
+
+  private chaveItemOs(codigoChecklist: string, itemNum: string): string {
+    return `${this.obterInspecaoEmAndamentoId(codigoChecklist)}:${itemNum}`;
+  }
+
+  async abrirSolicitacaoOs(item: ItemChecklist, respostaSelecionada?: unknown): Promise<void> {
+    const checklist = this.checklistAtual;
+    if (!checklist || !this.valorNaoConforme(
+      respostaSelecionada ?? this.checklistForm.get(
+        this.obterChaveSanitizada('resposta', checklist.codigo, item.item)
+      )?.value
+    )) return;
+
+    const chaveItem = this.chaveItemOs(checklist.codigo, item.item);
+    if (this.ordensCriadasPorItem.has(chaveItem) || this.preparandoSolicitacaoOs || this.exibirModalSolicitacaoOs) return;
 
     const area = checklist.setor?.trim() || '';
     if (!area) {
@@ -333,7 +392,19 @@ export class ResponderPage implements OnInit {
       return;
     }
 
-    this.gestores = await this.gestorOsStorage.getGestores();
+    this.preparandoSolicitacaoOs = true;
+    try {
+      this.gestores = await this.gestorOsStorage.getGestores();
+    } catch (error: any) {
+      console.error('Erro ao carregar gestores para abertura automática da OS:', error);
+      await this.exibirToastAviso(error.error?.error || 'Não foi possível carregar os responsáveis da área.');
+      return;
+    } finally {
+      this.preparandoSolicitacaoOs = false;
+    }
+
+    if (!this.isRespostaNaoConforme(item.item)) return;
+
     const gestoresDaArea = this.gestores.filter(gestor => gestor.ativo && this.normalizarArea(gestor.area) === this.normalizarArea(area));
     
     if (gestoresDaArea.length === 0) {
@@ -348,12 +419,14 @@ export class ResponderPage implements OnInit {
       irregularidade: this.checklistForm.get(chaveObservacao)?.value || '',
       correcaoSolicitada: ''
     });
+    this.changeDetector.markForCheck();
     this.exibirModalSolicitacaoOs = true;
   }
 
   fecharModalSolicitacaoOs(): void {
     this.exibirModalSolicitacaoOs = false;
     this.itemOsSelecionado = null;
+    this.changeDetector.markForCheck();
   }
 
   async salvarSolicitacaoOs(): Promise<void> {
@@ -414,30 +487,37 @@ export class ResponderPage implements OnInit {
       fotoDepoisId: null
     };
 
-    await this.gestorOsStorage.saveSolicitacao(solicitacao);
+    try {
+      const resultado = await this.gestorOsStorage.saveSolicitacao(solicitacao);
+      solicitacao.numero = resultado?.number || resultado?.numero || solicitacao.numero;
+      this.ordensCriadasPorItem.set(this.chaveItemOs(checklist.codigo, item.item), solicitacao.numero);
+      this.checklistForm.get('ordensServico')?.setValue(this.obterResumoOrdensServico(checklist.codigo));
+    } catch (error: any) {
+      console.error('Erro ao criar OS automaticamente para item não conforme:', error);
+      await this.exibirToastAviso(error.error?.error || 'Não foi possível criar a OS. Verifique a conexão e tente novamente.');
+      return;
+    }
     this.fecharModalSolicitacaoOs();
 
-    let notificacaoEnviada = false;
-    try {
-      notificacaoEnviada = await this.osNotificationService.notificarGestor(solicitacao);
-      if (notificacaoEnviada) {
-        await this.gestorOsStorage.atualizarStatusNotificacao(solicitacao.id, 'ENVIADA');
-      }
-    } catch (error) {
-      console.error('Erro ao notificar gestor da OS:', error);
-      await this.gestorOsStorage.atualizarStatusNotificacao(solicitacao.id, 'FALHOU');
-    }
-
-    const mensagem = notificacaoEnviada
-      ? 'Solicitação de OS registrada e encaminhada ao gestor.'
-      : 'Solicitação de OS registrada; notificação pendente de integração com o backend.';
     const toast = await this.toastController.create({
-      message: mensagem,
+      message: 'OS registrada. O envio do e-mail está na fila do servidor.',
       duration: 3500,
-      color: notificacaoEnviada ? 'success' : 'warning',
+      color: 'success',
       position: 'top'
     });
     await toast.present();
+    this.abrirProximaOsPendente();
+  }
+
+  private abrirProximaOsPendente(): void {
+    const checklist = this.checklistAtual;
+    if (!checklist) return;
+    const proximoItem = checklist.itens.find(item =>
+      item.tipoResposta &&
+      this.isRespostaNaoConforme(item.item) &&
+      !this.ordensCriadasPorItem.has(this.chaveItemOs(checklist.codigo, item.item))
+    );
+    if (proximoItem) setTimeout(() => void this.abrirSolicitacaoOs(proximoItem), 0);
   }
 
   private obterInspecaoEmAndamentoId(codigoChecklist: string): string {
@@ -538,6 +618,17 @@ export class ResponderPage implements OnInit {
     const currentChecklist = this.checklistAtual;
     if (!currentChecklist) return;
 
+    const itemSemOs = currentChecklist.itens.find(item =>
+      item.tipoResposta &&
+      this.isRespostaNaoConforme(item.item) &&
+      !this.ordensCriadasPorItem.has(this.chaveItemOs(currentChecklist.codigo, item.item))
+    );
+    if (itemSemOs) {
+      await this.abrirSolicitacaoOs(itemSemOs);
+      await this.exibirToastAviso(`Abra e confirme a OS do item ${itemSemOs.item} antes de finalizar a inspeção.`);
+      return;
+    }
+
     let formularioValido = true;
     let mensagemErro = 'Por favor, preencha todos os campos obrigatórios marcados com (*)';
 
@@ -579,6 +670,8 @@ export class ResponderPage implements OnInit {
       revisao: currentChecklist.revisao,
       dataExecucao: new Date().toISOString(),
       responsavel: normalizarTextoMaiusculo(this.authService.getUsuarioLogado()?.nome || 'Usuário não identificado'),
+      observacoesRonda: normalizarTextoMaiusculo(this.checklistForm.get('observacoesRonda')?.value),
+      ordensServico: normalizarTextoMaiusculo(this.checklistForm.get('ordensServico')?.value),
       respostas: currentChecklist.itens
         .filter((item) => item.tipoResposta)
         .map((item) => {
@@ -609,24 +702,117 @@ export class ResponderPage implements OnInit {
     }
   }
 
+  obterResumoOrdensServico(codigoChecklist: string): string {
+    const inspectionId = this.inspecoesEmAndamento.get(codigoChecklist);
+    if (!inspectionId) return 'NÃO HOUVE OS ABERTA.';
+
+    const ordens = [...this.ordensCriadasPorItem.entries()]
+      .filter(([chave]) => chave.startsWith(`${inspectionId}:`))
+      .map(([chave, numero]) => `ITEM ${chave.slice(inspectionId.length + 1)} - ${numero}`);
+    if (!ordens.length && this.inspecoesSemResumoOs.has(inspectionId)) return '';
+    return ordens.length ? ordens.join('\n') : 'NÃO HOUVE OS ABERTA.';
+  }
+
   isCampoInvalido(tipo: string, codigo: string, item: string): boolean {
     const control = this.checklistForm.get(this.obterChaveSanitizada(tipo, codigo, item));
     return !!(control && control.touched && control.invalid);
   }
 
-  async abrirModalHistorico() {
-    this.historicoInspecoes = await this.storageService.carregarHistoricoDaApi();
+  async abrirModalHistorico(): Promise<void> {
+    this.termoPesquisaHistorico = '';
+    this.historicoInspecoes = [];
+    this.carregandoHistorico = true;
     this.exibirModalHistorico = true;
+    this.changeDetector.detectChanges();
+
+    try {
+      this.historicoInspecoes = await this.storageService.carregarHistoricoDaApi();
+    } catch (error: any) {
+      console.error('Erro ao carregar histórico de inspeções:', error);
+      this.exibirModalHistorico = false;
+      await this.exibirToastAviso(error.error?.error || 'Não foi possível carregar o histórico de inspeções.');
+    } finally {
+      this.carregandoHistorico = false;
+      this.changeDetector.markForCheck();
+    }
   }
 
   fecharModalHistorico() {
     this.exibirModalHistorico = false;
   }
 
+  imprimirInspecaoDoHistorico(inspecao: HistoricoInspecao): void {
+    const respostasPorItem = new Map(inspecao.respostas.map(resposta => [resposta.item, resposta]));
+    const checklistCadastrado = this.checklistsCollection.find(
+      checklist => checklist.codigo === inspecao.codigoChecklist
+    );
+
+    const itens = checklistCadastrado?.itens.length
+      ? checklistCadastrado.itens.map(item => {
+          const respostaHistorica = respostasPorItem.get(item.item);
+          return respostaHistorica
+            ? { ...item, descricao: respostaHistorica.pergunta || item.descricao }
+            : item;
+        })
+      : inspecao.respostas.map(resposta => ({
+          item: resposta.item,
+          descricao: resposta.pergunta,
+          tipoResposta: 'TextoLivre' as const,
+          opcoes: [],
+          obrigatorio: false,
+          observacaoTipo: 'Texto Livre'
+        }));
+
+    const checklist: Checklist = {
+      codigo: inspecao.codigoChecklist,
+      descricao: inspecao.descricao,
+      revisao: inspecao.revisao || checklistCadastrado?.revisao || '',
+      setor: checklistCadastrado?.setor || '',
+      itens
+    };
+
+    const respostas = Object.fromEntries(inspecao.respostas.map(resposta => [
+      resposta.item,
+      {
+        valor: typeof resposta.resposta === 'string'
+          ? normalizarTextoMaiusculo(resposta.resposta)
+          : resposta.resposta,
+        observacao: normalizarTextoMaiusculo(resposta.observacao)
+      }
+    ]));
+
+    this.pdfService.gerarChecklistPdf(checklist, {
+      respSesmt: normalizarTextoMaiusculo(inspecao.responsavel),
+      matSesmt: '',
+      respSetor: '',
+      matSetor: '',
+      setor: normalizarTextoMaiusculo(checklist.setor),
+      data: new Date(inspecao.dataExecucao).toLocaleDateString('pt-BR'),
+      observacoesRonda: normalizarTextoMaiusculo(inspecao.observacoesRonda),
+      ordensServico: normalizarTextoMaiusculo(inspecao.ordensServico),
+      respostas
+    });
+  }
+
   restaurarInspecaoDoHistorico(inspecao: HistoricoInspecao) {
     this.checklistSelecionado = inspecao.codigoChecklist;
-    if (inspecao.id) this.inspecoesEmAndamento.set(inspecao.codigoChecklist, inspecao.id);
+    if (inspecao.id) {
+      this.inspecoesEmAndamento.set(inspecao.codigoChecklist, inspecao.id);
+      if (inspecao.ordensServico) this.inspecoesSemResumoOs.delete(inspecao.id);
+      else this.inspecoesSemResumoOs.add(inspecao.id);
+      for (const chave of this.ordensCriadasPorItem.keys()) {
+        if (chave.startsWith(`${inspecao.id}:`)) this.ordensCriadasPorItem.delete(chave);
+      }
+      for (const linha of (inspecao.ordensServico || '').split('\n')) {
+        const correspondencia = /^ITEM\s+(.+?)\s+-\s+(.+)$/i.exec(linha.trim());
+        if (correspondencia) {
+          this.ordensCriadasPorItem.set(`${inspecao.id}:${correspondencia[1]}`, correspondencia[2]);
+        }
+      }
+    }
     this.construirFormularioExecucao();
+    this.checklistForm.get('observacoesRonda')?.setValue(inspecao.observacoesRonda || '');
+    this.checklistForm.get('ordensServico')?.setValue(inspecao.ordensServico || '');
 
     inspecao.respostas.forEach(r => {
       const chaveResp = this.obterChaveSanitizada('resposta', inspecao.codigoChecklist, r.item);

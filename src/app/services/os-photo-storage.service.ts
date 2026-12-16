@@ -29,6 +29,21 @@ export class OsPhotoStorageService {
     return blob;
   }
 
+  async remover(id: string): Promise<void> {
+    const database = await this.abrirBanco();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = database.transaction(this.storeName, 'readwrite');
+        transaction.objectStore(this.storeName).delete(id);
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      });
+    } finally {
+      database.close();
+    }
+  }
+
   private abrirBanco(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
       const request = indexedDB.open(this.databaseName, 1);

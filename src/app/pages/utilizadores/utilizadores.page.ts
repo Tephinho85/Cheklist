@@ -1,16 +1,23 @@
-import { Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
-import { 
-  IonContent, IonHeader, IonToolbar, IonTitle, IonButton, 
-  IonIcon, IonItem, IonLabel, IonList, IonBadge, IonModal, 
-  IonSelect, IonSelectOption, IonToggle, IonButtons, IonMenuButton, IonInput, ToastController 
+import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  AlertController, IonBadge, IonButton, IonButtons, IonCheckbox, IonContent, IonHeader, IonIcon,
+  IonInput, IonItem, IonLabel, IonList, IonMenuButton, IonModal, IonSelect, IonSelectOption,
+  IonTitle, IonToggle, IonToolbar, ToastController
 } from '@ionic/angular';
-
 import { addIcons } from 'ionicons';
-import { addOutline, createOutline, powerOutline, personOutline } from 'ionicons/icons';
+import { addOutline, createOutline, powerOutline, personOutline, trashOutline } from 'ionicons/icons';
 import { UppercaseInputDirective } from '../../directives/uppercase-input.directive';
 import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
+import { AuthService } from '../../services/auth.service';
+import { DadosUsuarioCadastro, UserAdminService, UsuarioCadastro } from '../../services/user-admin.service';
+
+interface PermissaoCadastro {
+  grupo: string;
+  editar: string;
+  excluir: string;
+}
 
 @Component({
   selector: 'app-utilizadores',
@@ -18,136 +25,246 @@ import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
   styleUrls: ['./utilizadores.page.scss'],
   standalone: true,
   imports: [
-    CommonModule,
-    FormsModule,
-    ReactiveFormsModule,
-    UppercaseInputDirective,
-    IonContent,
-    IonHeader,
-    IonToolbar,
-    IonTitle,
-    IonButton,
-    IonIcon,
-    IonItem,
-    IonLabel,
-    IonList,
-    IonBadge,
-    IonModal,
-    IonSelect,
-    IonSelectOption,
-    IonToggle,
-    IonButtons,
-    IonMenuButton,
-    IonInput
+    CommonModule, ReactiveFormsModule, UppercaseInputDirective, IonBadge, IonButton, IonButtons,
+    IonCheckbox, IonContent, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList,
+    IonMenuButton, IonModal, IonSelect, IonSelectOption, IonTitle, IonToggle, IonToolbar
   ]
 })
 export class UtilizadoresPage implements OnInit {
-  utilizadores: any[] = [];
+  utilizadores: UsuarioCadastro[] = [];
   isModalOpen = false;
   userForm!: FormGroup;
   isEditing = false;
   currentUserId: string | null = null;
+  erroCarregamento = '';
 
-  constructor(
-    private fb: FormBuilder,
-    private toastController: ToastController
-  ) {
-    addIcons({ addOutline, createOutline, powerOutline, personOutline });
+  readonly permissoesCadastro: PermissaoCadastro[] = [
+    { grupo: 'Checklist', editar: 'EDITAR_CHECKLIST', excluir: 'EXCLUIR_CHECKLIST' },
+    { grupo: 'Gestores por área', editar: 'EDITAR_GESTOR', excluir: 'EXCLUIR_GESTOR' },
+    { grupo: 'Usuários', editar: 'EDITAR_USUARIO', excluir: 'EXCLUIR_USUARIO' },
+    { grupo: 'Ordens de Serviço', editar: 'EDITAR_OS', excluir: 'EXCLUIR_OS' }
+  ];
+
+  readonly acessosTelas = [
+    { chave: 'RESPONDER_CHECKLIST', rotulo: 'Responder checklist' },
+    { chave: 'CADASTRAR_CHECKLIST', rotulo: 'Cadastrar checklist' },
+    { chave: 'GESTORES_AREA', rotulo: 'Gestores por área' },
+    { chave: 'ORDENS_SERVICO', rotulo: 'Ordens de Serviço' },
+    { chave: 'GERENCIAR_USUARIOS', rotulo: 'Gerenciar usuários' },
+    { chave: 'DASHBOARD_METAS', rotulo: 'Visualizar Dashboard (sem ações de edição/exclusão)' }
+  ];
+
+  private readonly fb = inject(FormBuilder);
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly toastController = inject(ToastController);
+  private readonly alertController = inject(AlertController);
+  private readonly authService = inject(AuthService);
+  private readonly userService = inject(UserAdminService);
+
+  constructor() {
+    addIcons({ addOutline, createOutline, powerOutline, personOutline, trashOutline });
   }
 
-  ngOnInit() {
+  get podeCriarUsuario(): boolean {
+    return this.ehSupervisor && this.authService.temPermissao('GERENCIAR_USUARIOS');
+  }
+
+  get podeEditarUsuario(): boolean {
+    return this.ehSupervisor && this.authService.temPermissao('EDITAR_USUARIO');
+  }
+
+  get podeExcluirUsuario(): boolean {
+    return this.ehSupervisor && this.authService.temPermissao('EXCLUIR_USUARIO');
+  }
+
+  private get ehSupervisor(): boolean {
+    return this.authService.getUsuarioLogado()?.accessLevel === 'SUPERVISOR';
+  }
+
+  get usuarioLogadoId(): string | null {
+    return this.authService.getUsuarioLogado()?.id || null;
+  }
+
+  async ngOnInit(): Promise<void> {
     this.initForm();
-    this.carregarUtilizadores();
+    await this.carregarUtilizadores();
   }
 
-  initForm() {
+  initForm(): void {
     this.userForm = this.fb.group({
-      login: ['', [Validators.required]],
-      nome: ['', [Validators.required]],
-      setor: ['', [Validators.required]],
-      perfil: ['TITULAR', [Validators.required]],
+      login: ['', Validators.required],
+      nome: ['', Validators.required],
+      setor: ['', Validators.required],
+      perfil: ['TITULAR', Validators.required],
+      nivelAcesso: ['OPERADOR', Validators.required],
+      senha: ['', Validators.minLength(12)],
       podeAssinar: [true],
-      ativo: [true]
+      ativo: [true],
+      permissoes: [[] as string[]]
     });
   }
 
-  carregarUtilizadores() {
-    // Dados simulados iniciais para demonstração
-    this.utilizadores = [
-      { id: '1', login: 'ADMIN', nome: 'Carlos TST (Titular)', setor: 'SESMT', perfil: 'TITULAR', podeAssinar: true, ativo: true },
-      { id: '2', login: 'MANUT1', nome: 'Roberto (Líder Manutenção)', setor: 'MANUTENCAO', perfil: 'TITULAR', podeAssinar: true, ativo: true },
-      { id: '3', login: 'ESTAGIO', nome: 'Lucas (Estagiário)', setor: 'SESMT', perfil: 'AUXILIAR', podeAssinar: false, ativo: true }
-    ];
+  async carregarUtilizadores(): Promise<void> {
+    try {
+      this.utilizadores = await this.userService.listar();
+      this.erroCarregamento = '';
+    } catch (error: any) {
+      console.error('Erro ao carregar usuários:', error);
+      this.utilizadores = [];
+      this.erroCarregamento = error.error?.error || 'Não foi possível carregar os usuários.';
+      await this.mostrarToast(this.erroCarregamento, 'danger');
+    } finally {
+      this.changeDetector.markForCheck();
+    }
   }
 
-  abrirModalAdicionar() {
+  abrirModalAdicionar(): void {
+    if (!this.podeCriarUsuario) return;
     this.isEditing = false;
     this.currentUserId = null;
     this.userForm.reset({
+      login: '',
+      nome: '',
       setor: '',
       perfil: 'TITULAR',
+      nivelAcesso: 'OPERADOR',
+      senha: '',
       podeAssinar: true,
-      ativo: true
+      ativo: true,
+      permissoes: []
     });
     this.isModalOpen = true;
   }
 
-  abrirModalEditar(user: any) {
+  abrirModalEditar(user: UsuarioCadastro): void {
+    if (!this.podeEditarUsuario) return;
     this.isEditing = true;
     this.currentUserId = user.id;
-    this.userForm.patchValue({
+    this.userForm.reset({
       login: user.login,
       nome: user.nome,
       setor: user.setor,
       perfil: user.perfil,
+      nivelAcesso: user.nivelAcesso,
+      senha: '',
       podeAssinar: user.podeAssinar,
-      ativo: user.ativo ?? true
+      ativo: user.ativo,
+      permissoes: [...user.permissoes]
     });
     this.isModalOpen = true;
   }
 
-  fecharModal() {
+  fecharModal(): void {
     this.isModalOpen = false;
   }
 
-  salvarUtilizador() {
-    if (this.userForm.valid) {
-      const dados = this.userForm.getRawValue();
-      const dadosNormalizados = {
-        ...dados,
-        login: normalizarTextoMaiusculo(dados.login),
-        nome: normalizarTextoMaiusculo(dados.nome),
-        setor: normalizarTextoMaiusculo(dados.setor)
-      };
-      if (this.isEditing) {
-        const index = this.utilizadores.findIndex(u => u.id === this.currentUserId);
-        if (index !== -1) {
-          this.utilizadores[index] = { ...this.utilizadores[index], ...dadosNormalizados };
-        }
-        this.mostrarToast('Usuário atualizado com sucesso!', 'success');
+  permissaoSelecionada(permission: string): boolean {
+    const permissions = this.userForm?.get('permissoes')?.value;
+    return Array.isArray(permissions) && permissions.includes(permission);
+  }
+
+  alterarPermissao(permission: string, event: CustomEvent<{ checked: boolean }>): void {
+    const current: string[] = this.userForm.get('permissoes')?.value || [];
+    const updated = event.detail.checked
+      ? [...new Set([...current, permission])]
+      : current.filter(value => value !== permission);
+    this.userForm.patchValue({ permissoes: updated });
+  }
+
+  async salvarUtilizador(): Promise<void> {
+    if (this.isEditing ? !this.podeEditarUsuario : !this.podeCriarUsuario) return;
+    const password = String(this.userForm.get('senha')?.value || '');
+    if (!this.isEditing && password.length < 12) {
+      await this.mostrarToast('Informe uma senha inicial com pelo menos 12 caracteres.', 'warning');
+      return;
+    }
+    if (this.userForm.invalid) {
+      this.userForm.markAllAsTouched();
+      return;
+    }
+
+    const dados = this.userForm.getRawValue();
+    const usuario: DadosUsuarioCadastro = {
+      login: normalizarTextoMaiusculo(dados.login),
+      nome: normalizarTextoMaiusculo(dados.nome),
+      setor: normalizarTextoMaiusculo(dados.setor),
+      perfil: dados.perfil,
+      nivelAcesso: dados.nivelAcesso,
+      podeAssinar: Boolean(dados.podeAssinar),
+      permissoes: dados.permissoes || [],
+      ativo: Boolean(dados.ativo),
+      ...(password ? { senha: password } : {})
+    };
+
+    try {
+      if (this.isEditing && this.currentUserId) {
+        await this.userService.atualizar(this.currentUserId, usuario);
+        this.authService.atualizarPermissoesDoUsuario(this.currentUserId, usuario.permissoes);
       } else {
-        const novoUser = {
-          id: String(Date.now()),
-          ...dadosNormalizados
-        };
-        this.utilizadores.push(novoUser);
-        this.mostrarToast('Usuário cadastrado com sucesso!', 'success');
+        await this.userService.criar(usuario);
       }
-      this.isModalOpen = false;
+      await this.carregarUtilizadores();
+      this.fecharModal();
+      await this.mostrarToast(this.isEditing ? 'Usuário atualizado.' : 'Usuário cadastrado.', 'success');
+    } catch (error: any) {
+      console.error('Erro ao salvar usuário:', error);
+      await this.mostrarToast(error.error?.error || 'Erro ao salvar usuário.', 'danger');
     }
   }
 
-  alternarStatus(user: any) {
-    user.ativo = !user.ativo;
-    const statusStr = user.ativo ? 'ativado' : 'inativado';
-    this.mostrarToast(`Usuário ${statusStr} com sucesso!`, 'warning');
+  async alternarStatus(user: UsuarioCadastro): Promise<void> {
+    if (!this.podeEditarUsuario) return;
+    const updated: DadosUsuarioCadastro = {
+      login: user.login,
+      nome: user.nome,
+      setor: user.setor,
+      perfil: user.perfil,
+      nivelAcesso: user.nivelAcesso,
+      podeAssinar: user.podeAssinar,
+      permissoes: user.permissoes,
+      ativo: !user.ativo
+    };
+    try {
+      await this.userService.atualizar(user.id, updated);
+      await this.carregarUtilizadores();
+      await this.mostrarToast(`Usuário ${updated.ativo ? 'ativado' : 'inativado'}.`, 'success');
+    } catch (error: any) {
+      console.error('Erro ao alterar status do usuário:', error);
+      await this.mostrarToast(error.error?.error || 'Erro ao alterar status do usuário.', 'danger');
+    }
   }
 
-  async mostrarToast(msg: string, color: string) {
+  async excluirUsuario(user: UsuarioCadastro): Promise<void> {
+    if (!this.podeExcluirUsuario || user.id === this.usuarioLogadoId) return;
+    const alert = await this.alertController.create({
+      header: 'Excluir usuário',
+      message: `Deseja excluir o cadastro de ${user.nome}?`,
+      buttons: [
+        { text: 'Cancelar', role: 'cancel' },
+        {
+          text: 'Excluir',
+          role: 'destructive',
+          handler: async () => {
+            try {
+              await this.userService.excluir(user.id);
+              await this.carregarUtilizadores();
+              await this.mostrarToast('Usuário excluído.', 'success');
+            } catch (error: any) {
+              console.error('Erro ao excluir usuário:', error);
+              await this.mostrarToast(error.error?.error || 'Erro ao excluir usuário.', 'danger');
+            }
+          }
+        }
+      ]
+    });
+    await alert.present();
+  }
+
+  async mostrarToast(msg: string, color: string): Promise<void> {
     const toast = await this.toastController.create({
       message: msg,
-      duration: 2000,
-      color: color,
+      duration: 2500,
+      color,
       position: 'top'
     });
     await toast.present();

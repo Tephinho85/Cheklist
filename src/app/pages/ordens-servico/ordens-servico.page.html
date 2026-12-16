@@ -18,9 +18,7 @@
   <ion-list *ngIf="solicitacoes.length; else listaVazia">
     <ion-item
       *ngFor="let solicitacao of solicitacoes"
-      lines="full"
-      [class.print-only]="solicitacaoImpressao === solicitacao"
-      [class.hide-on-print]="solicitacaoImpressao !== null && solicitacaoImpressao !== solicitacao">
+      lines="full">
       <ion-label>
         <h2>{{ solicitacao.numero }} · Checklist {{ solicitacao.codigoChecklist }} · item {{ solicitacao.item }}</h2>
         <p>{{ solicitacao.descricaoChecklist }} · {{ solicitacao.area }}</p>
@@ -35,7 +33,7 @@
         </ion-badge>
         <ion-badge [color]="corPrazo(categoriaPrazo(solicitacao))">{{ rotuloPrazo(categoriaPrazo(solicitacao)) }}</ion-badge>
         <ion-badge [color]="solicitacao.notificacaoStatus === 'ENVIADA' ? 'success' : solicitacao.notificacaoStatus === 'FALHOU' ? 'danger' : 'warning'">
-          Notificação {{ solicitacao.notificacaoStatus }}
+          E-mail {{ solicitacao.notificacaoStatus }}
         </ion-badge>
       </ion-label>
 
@@ -45,7 +43,12 @@
       </ion-button>
 
       <ion-button class="no-print" slot="end" fill="outline" size="small" (click)="abrirDetalhes(solicitacao)">
-        Acompanhar
+        {{ podeEditarOs ? 'Editar / acompanhar' : 'Acompanhar' }}
+      </ion-button>
+
+      <ion-button *ngIf="podeExcluirOs" class="no-print" slot="end" color="danger" fill="clear" size="small"
+        [attr.aria-label]="'Excluir OS ' + solicitacao.numero" (click)="excluirOs(solicitacao)">
+        <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
       </ion-button>
 
       <ion-button
@@ -82,7 +85,7 @@
         <p><strong>Solicitante:</strong> {{ os.solicitante }} · <strong>Gestor:</strong> {{ os.gestorNome }}</p>
         <p><strong>Aberta em:</strong> {{ os.abertaEm | date:'dd/MM/yyyy HH:mm' }}</p>
 
-        <form [formGroup]="acompanhamentoForm" (ngSubmit)="salvarAcompanhamento()">
+        <form *ngIf="podeEditarOs" [formGroup]="acompanhamentoForm" (ngSubmit)="salvarAcompanhamento()">
           <ion-item>
             <ion-label position="stacked">Prazo informado pelo gestor</ion-label>
             <ion-input type="date" formControlName="prazoCorrecao"></ion-input>
@@ -104,7 +107,13 @@
           <ion-button expand="block" type="submit">Salvar atualização</ion-button>
         </form>
 
-        <section class="photos-section">
+        <div *ngIf="!podeEditarOs">
+          <p><strong>Status:</strong> {{ rotuloStatus(os.status) }}</p>
+          <p><strong>Prazo:</strong> {{ os.prazoCorrecao ? formatarPrazo(os.prazoCorrecao) : 'Aguardando informação do gestor' }}</p>
+          <p *ngIf="os.observacoes"><strong>Observações:</strong><br>{{ os.observacoes }}</p>
+        </div>
+
+        <section *ngIf="podeEditarOs" class="photos-section">
           <h3>Registro fotográfico</h3>
           <div class="photo-grid">
             <div>

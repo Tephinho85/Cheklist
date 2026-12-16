@@ -35,7 +35,7 @@ export class GestorOsStorageService {
   }
 
   // Envia os dados convertidos para o formato que a API do Node.js espera receber
-  async salvarGestor(gestor: GestorArea): Promise<any> {
+  async salvarGestor(gestor: GestorArea, editar = false): Promise<any> {
     const payload = {
       id: gestor.id,
       name: gestor.nome,
@@ -46,9 +46,9 @@ export class GestorOsStorageService {
       active: gestor.ativo,
       ativo: gestor.ativo
     };
-    return await firstValueFrom(
-      this.http.put(`${this.apiUrl}/managers/${gestor.id}`, payload, { headers: this.getHeaders() })
-    );
+    return editar
+      ? await firstValueFrom(this.http.put(`${this.apiUrl}/managers/${gestor.id}`, payload, { headers: this.getHeaders() }))
+      : await firstValueFrom(this.http.post(`${this.apiUrl}/managers`, payload, { headers: this.getHeaders() }));
   }
 
   async excluirGestor(id: string): Promise<void> {
@@ -113,6 +113,12 @@ export class GestorOsStorageService {
   async atualizarSolicitacao(id: string, alteracoes: Partial<SolicitacaoOs>): Promise<void> {
     await firstValueFrom(
       this.http.patch(`${this.apiUrl}/service-orders/${id}`, alteracoes, { headers: this.getHeaders() })
+    );
+  }
+
+  async excluirSolicitacao(id: string): Promise<void> {
+    await firstValueFrom(
+      this.http.delete<void>(`${this.apiUrl}/service-orders/${encodeURIComponent(id)}`, { headers: this.getHeaders() })
     );
   }
 

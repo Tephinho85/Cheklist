@@ -1,26 +1,21 @@
-import { Injectable } from '@angular/core';
-import { SolicitacaoOs } from '../models/checklist.model';
+import { Injectable, inject } from '@angular/core';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 
 @Injectable({ providedIn: 'root' })
 export class OsNotificationService {
-  async notificarGestor(solicitacao: SolicitacaoOs): Promise<boolean> {
-    const endpoint = environment.osNotificationEndpoint.trim();
-    if (!endpoint) return false;
+  private readonly http = inject(HttpClient);
 
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        channels: ['email', 'whatsapp'],
-        solicitacao
-      })
-    });
-
-    if (!response.ok) {
-      throw new Error(`Falha ao notificar gestor: HTTP ${response.status}`);
-    }
-
-    return true;
+  async reenviarNotificacao(solicitacaoId: string): Promise<void> {
+    const token = localStorage.getItem('token') || '';
+    const headers = new HttpHeaders({ 'Authorization': `Bearer ${token}` });
+    await firstValueFrom(
+      this.http.post(
+        `${environment.apiBaseUrl}/service-orders/${encodeURIComponent(solicitacaoId)}/notifications/retry`,
+        {},
+        { headers }
+      )
+    );
   }
 }

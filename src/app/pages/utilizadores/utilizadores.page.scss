@@ -1,0 +1,23 @@
+.permission-heading,
+.permission-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 64px;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ion-color-step-150);
+}
+
+.permission-heading {
+  color: var(--ion-color-medium);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.permission-heading strong:first-child {
+  text-align: left;
+}
+
+.permission-row ion-checkbox {
+  justify-self: center;
+}

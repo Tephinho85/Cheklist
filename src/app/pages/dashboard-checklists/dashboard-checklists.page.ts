@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   IonBadge, IonButtons, IonButton, IonContent, IonHeader, IonIcon,
@@ -24,6 +24,7 @@ export class DashboardChecklistsPage {
   checklists: Checklist[] = [];
   historico: HistoricoInspecao[] = [];
   erroCarregamento = '';
+  carregando = true;
   periodo = this.periodoAtual();
   resultado: DashboardChecklistResultado = {
     periodo: this.periodo,
@@ -40,6 +41,7 @@ export class DashboardChecklistsPage {
 
   private readonly storage = inject(ChecklistStorageService);
   private readonly dashboardService = inject(DashboardChecklistService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private dashboardRequestId = 0;
 
   constructor() {
@@ -55,6 +57,7 @@ export class DashboardChecklistsPage {
   }
 
   atualizarPeriodo(event: CustomEvent<{ value?: string | null }>): void {
+    if (this.carregando) return;
     const periodoSelecionado = event.detail.value;
     if (!periodoSelecionado) return;
     this.periodo = periodoSelecionado;
@@ -63,27 +66,37 @@ export class DashboardChecklistsPage {
 
   async atualizarDashboard(): Promise<void> {
     const requestId = ++this.dashboardRequestId;
+    const periodoSolicitado = this.periodo;
+    this.carregando = true;
+    this.erroCarregamento = '';
+    this.changeDetector.markForCheck();
+
     try {
-      const resultado = await this.storage.obterDashboardDaApi(this.periodo);
+      const resultado = await this.storage.obterDashboardDaApi(periodoSolicitado);
       if (requestId !== this.dashboardRequestId) return;
+      if (resultado.periodo !== periodoSolicitado) {
+        throw new Error(`A API retornou o período ${resultado.periodo} em vez de ${periodoSolicitado}.`);
+      }
       this.resultado = resultado;
-      this.erroCarregamento = '';
     } catch (error) {
       if (requestId !== this.dashboardRequestId) return;
       console.error('Erro ao buscar dashboard da API, usando cálculo de fallback:', error);
       try {
-        const checklists = await this.storage.carregarChecklistsDaApi();
-        const historico = await this.storage.carregarHistoricoDaApi();
+        const [checklists, historico] = await Promise.all([
+          this.storage.carregarChecklistsDaApi(),
+          this.storage.carregarHistoricoDaApi()
+        ]);
         if (requestId !== this.dashboardRequestId) return;
         this.checklists = checklists;
         this.historico = historico;
-        this.resultado = this.dashboardService.calcular(checklists, historico, this.periodo);
+        this.resultado = this.dashboardService.calcular(checklists, historico, periodoSolicitado);
         this.erroCarregamento = 'Dashboard calculado pelo modo alternativo; confira a conexão com a API.';
       } catch (fallbackError: any) {
+        if (requestId !== this.dashboardRequestId) return;
         console.error('Erro ao carregar dados para o dashboard:', fallbackError);
         this.erroCarregamento = fallbackError.error?.error || 'Não foi possível carregar os dados do dashboard.';
         this.resultado = {
-          periodo: this.periodo,
+          periodo: periodoSolicitado,
           quantidadePrevista: 0,
           quantidadeRealizada: 0,
           realizadasComMeta: 0,
@@ -95,6 +108,11 @@ export class DashboardChecklistsPage {
           semMeta: []
         };
       }
+    } finally {
+      if (requestId === this.dashboardRequestId) {
+        this.carregando = false;
+        this.changeDetector.markForCheck();
+      }
     }
   }
 
@@ -104,6 +122,7 @@ export class DashboardChecklistsPage {
   }
 
   alterarMes(direcao: -1 | 1): void {
+    if (this.carregando) return;
     const [anoStr, mesStr] = this.periodo.split('-');
     let ano = parseInt(anoStr, 10);
     let mes = parseInt(mesStr, 10);

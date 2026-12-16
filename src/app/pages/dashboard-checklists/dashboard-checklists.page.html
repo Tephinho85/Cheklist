@@ -14,17 +14,23 @@
     </ion-item>
   }
 
+  @if (carregando) {
+    <ion-item lines="none">
+      <ion-label>Carregando dados do período...</ion-label>
+    </ion-item>
+  }
+
   <section class="dashboard-heading">
     <div>
       <h1>Acompanhamento de metas</h1>
       
       <!-- Nova navegação de setas do período -->
       <div style="display: flex; align-items: center; gap: 8px;">
-        <ion-button fill="clear" color="medium" size="small" (click)="alterarMes(-1)">
+        <ion-button fill="clear" color="medium" size="small" [disabled]="carregando" (click)="alterarMes(-1)">
           <ion-icon slot="icon-only" name="chevron-back-outline"></ion-icon>
         </ion-button>
         <p style="margin: 0; font-weight: 500;">{{ rotuloPeriodo | titlecase }}</p>
-        <ion-button fill="clear" color="medium" size="small" (click)="alterarMes(1)">
+        <ion-button fill="clear" color="medium" size="small" [disabled]="carregando" (click)="alterarMes(1)">
           <ion-icon slot="icon-only" name="chevron-forward-outline"></ion-icon>
         </ion-button>
       </div>
@@ -32,10 +38,11 @@
     </div>
     <ion-item class="period-picker" lines="none">
       <ion-label position="stacked">Período</ion-label>
-      <ion-input type="month" [value]="periodo" (ionChange)="atualizarPeriodo($event)"></ion-input>
+      <ion-input type="month" [value]="periodo" [disabled]="carregando" (ionChange)="atualizarPeriodo($event)"></ion-input>
     </ion-item>
   </section>
 
+  @if (!carregando) {
   <!-- ... (metric-grid e todas as tabelas e secções do dashboard abaixo mantêm-se iguais sem alterações) ... -->
   <section class="metric-grid" aria-label="Resumo do período">
     <article class="metric">
@@ -153,4 +160,5 @@
       </ion-item>
     </ion-list>
   </section>
+  }
 </ion-content>

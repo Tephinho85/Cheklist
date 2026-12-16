@@ -38,20 +38,20 @@
 
     <!-- Ações do Checklist -->
     <div class="action-buttons">
-      <ion-button fill="clear" size="small" color="secondary" (click)="clonarChecklistAtual()" title="Clonar Checklist">
+      <ion-button type="button" fill="clear" size="small" color="secondary" (click)="clonarChecklistAtual()" title="Clonar Checklist">
         <ion-icon slot="icon-only" name="copy-outline"></ion-icon>
       </ion-button>
-      <ion-button fill="clear" size="small" color="warning" (click)="editarChecklistAtual()" title="Editar Checklist">
+      <ion-button type="button" fill="clear" size="small" color="warning" (click)="editarChecklistAtual()" title="Editar Checklist">
         <ion-icon slot="icon-only" name="create-outline"></ion-icon>
       </ion-button>
-      <ion-button fill="clear" size="small" color="danger" (click)="confirmarExclusaoChecklist()" title="Excluir Checklist">
+      <ion-button type="button" fill="clear" size="small" color="danger" (click)="confirmarExclusaoChecklist()" title="Excluir Checklist">
         <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
       </ion-button>
-      <ion-button fill="clear" size="small" color="tertiary" (click)="imprimirPDF()" title="Imprimir Checklist">
+      <ion-button type="button" fill="clear" size="small" color="tertiary" (click)="imprimirPDF()" title="Imprimir Checklist">
         <ion-icon slot="icon-only" name="print-outline"></ion-icon>
       </ion-button>
       <!-- Botão para abrir o histórico de inspeções salvas -->
-      <ion-button fill="clear" size="small" color="success" (click)="abrirModalHistorico()" title="Histórico de Inspeções">
+      <ion-button type="button" fill="clear" size="small" color="success" (click)="abrirModalHistorico()" title="Histórico de Inspeções">
         <ion-icon slot="icon-only" name="time-outline"></ion-icon>
       </ion-button>
     </div>
@@ -62,7 +62,7 @@
         <h1>{{ checklistAtual.descricao }}</h1>
         <p>Código: {{ checklistAtual.codigo }} | Revisão: {{ checklistAtual.revisao }}</p>
       </div>
-      <ion-button fill="outline" color="danger" size="small" (click)="limparRespostas()">
+      <ion-button type="button" fill="outline" color="danger" size="small" (click)="limparRespostas()">
         Limpar Ficha
       </ion-button>
     </div>
@@ -91,7 +91,7 @@
             <ion-select 
               placeholder="Selecione o status" 
               [formControlName]="obterChaveSanitizada('resposta', checklistAtual.codigo, item.item)" 
-              (ionChange)="verificarObrigatoriedadeObservacao(item.item, $event.detail.value)" 
+              (ionChange)="aoAlterarResposta(item, $event.detail.value)" 
               interface="popover" 
               class="custom-select">
               <ion-select-option *ngFor="let opcao of item.opcoes" [value]="opcao">{{ opcao | uppercase }}</ion-select-option>
@@ -101,7 +101,7 @@
           <!-- Resposta tipo Radio -->
           <div *ngIf="item.tipoResposta === 'Radio'" class="radio-group-container">
             <ion-label class="group-label">Escolha uma opção:</ion-label>
-            <ion-radio-group [formControlName]="obterChaveSanitizada('resposta', checklistAtual.codigo, item.item)" (ionChange)="verificarObrigatoriedadeObservacao(item.item, $event.detail.value)">
+            <ion-radio-group [formControlName]="obterChaveSanitizada('resposta', checklistAtual.codigo, item.item)" (ionChange)="aoAlterarResposta(item, $event.detail.value)">
               <ion-item *ngFor="let opcao of item.opcoes" lines="none" class="radio-item">
                 <ion-radio [value]="opcao" label-placement="end" justify="start">{{ opcao | uppercase }}</ion-radio>
               </ion-item>
@@ -126,13 +126,16 @@
             <ion-input appUppercase type="text" placeholder="Justificativa ou desvio encontrado..." [formControlName]="obterChaveSanitizada('observacao', checklistAtual.codigo, item.item)"></ion-input>
           </div>
 
+          <ion-note *ngIf="osCriadaParaItem(item.item) as numeroOs" color="success">
+            OS {{ numeroOs }} gerada para este item.
+          </ion-note>
           <ion-button
-            *ngIf="isRespostaNaoConforme(item.item)"
+            *ngIf="isRespostaNaoConforme(item.item) && !osCriadaParaItem(item.item)"
             fill="outline"
             color="danger"
             size="small"
             (click)="abrirSolicitacaoOs(item)">
-            Solicitar Ordem de Serviço
+            Completar dados da Ordem de Serviço
           </ion-button>
 
           <!-- Mensagem de erro/validação -->
@@ -144,6 +147,28 @@
           </ion-note>
         </div>
 
+      </div>
+
+      <div class="question-container inspection-extra-field">
+        <p class="question-text"><strong>9.</strong> OUTRAS OBSERVAÇÕES IMPORTANTES DA RONDA</p>
+        <ion-textarea
+          appUppercase
+          formControlName="observacoesRonda"
+          rows="4"
+          autoGrow="true"
+          placeholder="Digite aqui outras observações importantes da ronda...">
+        </ion-textarea>
+      </div>
+
+      <div class="question-container inspection-extra-field">
+        <p class="question-text"><strong>10.</strong> TEVE ALGUMA O.S. ABERTA? SE SIM, INFORMAR O ITEM E O NÚMERO DA OS ABAIXO</p>
+        <ion-textarea
+          formControlName="ordensServico"
+          rows="3"
+          autoGrow="true"
+          readonly="true">
+        </ion-textarea>
+        <ion-note color="medium">Este campo é preenchido automaticamente com o item e o número da OS criada nesta inspeção.</ion-note>
       </div>
     </div>
   </ion-content>
@@ -205,22 +230,43 @@
       </ion-toolbar>
     </ion-header>
     <ion-content class="ion-padding">
-      <div *ngIf="historicoInspecoes.length === 0" class="ion-text-center ion-padding">
+      <div *ngIf="carregandoHistorico" class="ion-text-center ion-padding">
+        <ion-spinner name="crescent" color="primary"></ion-spinner>
+        <p>Carregando histórico...</p>
+      </div>
+      <div *ngIf="!carregandoHistorico && historicoInspecoes.length === 0" class="ion-text-center ion-padding">
         <p>Nenhuma inspeção foi gravada até o momento.</p>
       </div>
 
+      <ion-searchbar
+        *ngIf="historicoInspecoes.length > 0"
+        appUppercase
+        placeholder="Buscar por código, checklist, responsável ou data"
+        (ionInput)="filtrarHistorico($event)">
+      </ion-searchbar>
+
       <ion-list *ngIf="historicoInspecoes.length > 0">
-        <ion-item *ngFor="let item of historicoInspecoes; let i = index">
+        <ion-item *ngFor="let item of historicoFiltrado">
           <ion-label>
             <h2><strong>[{{ item.codigoChecklist }}]</strong> {{ item.descricao }}</h2>
             <p>Data: {{ item.dataExecucao | date:'dd/MM/yyyy HH:mm' }}</p>
+            <p *ngIf="item.responsavel">Responsável: {{ item.responsavel }}</p>
             <p>Respostas gravadas: {{ item.respostas.length }}</p>
           </ion-label>
-          <ion-button fill="outline" slot="end" size="small" color="primary" (click)="restaurarInspecaoDoHistorico(item)">
-            Carregar
-          </ion-button>
+          <ion-buttons slot="end">
+            <ion-button fill="outline" size="small" color="primary" (click)="imprimirInspecaoDoHistorico(item)">
+              <ion-icon slot="start" name="print-outline"></ion-icon>
+              Imprimir
+            </ion-button>
+            <ion-button fill="outline" size="small" color="medium" (click)="restaurarInspecaoDoHistorico(item)">
+              Carregar
+            </ion-button>
+          </ion-buttons>
         </ion-item>
       </ion-list>
+      <div *ngIf="historicoInspecoes.length > 0 && historicoFiltrado.length === 0" class="ion-text-center ion-padding">
+        <p>Nenhuma inspeção encontrada para essa pesquisa.</p>
+      </div>
     </ion-content>
   </ng-template>
 </ion-modal>
@@ -229,7 +275,7 @@
   <ng-template>
     <ion-header>
       <ion-toolbar color="primary">
-        <ion-title>Solicitar Ordem de Serviço</ion-title>
+        <ion-title>Gerar OS do item não conforme</ion-title>
         <ion-buttons slot="end">
           <ion-button (click)="fecharModalSolicitacaoOs()">Cancelar</ion-button>
         </ion-buttons>
@@ -239,13 +285,16 @@
       <p *ngIf="checklistAtual && itemOsSelecionado">
         Checklist {{ checklistAtual.codigo }} · item {{ itemOsSelecionado.item }} · {{ checklistAtual.setor || 'Área não definida' }}
       </p>
+      <ion-note color="medium">
+        Selecione o responsável e descreva o ajuste. A OS será criada ao confirmar. O envio de e-mail e WhatsApp depende da configuração da integração de notificações.
+      </ion-note>
       <form [formGroup]="solicitacaoOsForm" (ngSubmit)="salvarSolicitacaoOs()">
         <ion-list>
           <ion-item>
             <ion-label position="stacked">Gestor responsável</ion-label>
             <ion-select formControlName="gestorId" interface="popover" placeholder="Selecione o gestor">
               <ion-select-option *ngFor="let gestor of gestoresDaArea" [value]="gestor.id">
-                {{ gestor.nome }}
+                {{ gestor.nome }} · {{ gestor.email }} · {{ gestor.whatsapp }}
               </ion-select-option>
             </ion-select>
           </ion-item>
@@ -259,7 +308,7 @@
           </ion-item>
         </ion-list>
         <ion-button expand="block" type="submit" [disabled]="solicitacaoOsForm.invalid">
-          Gerar solicitação e notificar gestor
+          Gerar OS automaticamente
         </ion-button>
       </form>
     </ion-content>

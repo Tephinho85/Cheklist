@@ -1,66 +1,31 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { GestorArea, SolicitacaoOs } from '../models/checklist.model';
+import { environment } from '../../environments/environment';
 import { GestorOsStorageService } from './gestor-os-storage.service';
 
 describe('GestorOsStorageService', () => {
   let service: GestorOsStorageService;
+  let httpTesting: HttpTestingController;
 
   beforeEach(() => {
-    localStorage.clear();
-    TestBed.configureTestingModule({});
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()]
+    });
     service = TestBed.inject(GestorOsStorageService);
+    httpTesting = TestBed.inject(HttpTestingController);
   });
 
-  it('persists managers and OS requests with their statuses', () => {
-    const gestor: GestorArea = {
-      id: 'gestor-1',
-      nome: 'Ana Souza',
-      area: 'Produção',
-      email: 'ana@example.com',
-      whatsapp: '+55 11 99999-9999',
-      ativo: true
-    };
-    const solicitacao: SolicitacaoOs = {
-      id: 'os-1',
-      numero: 'OS-2026-00001',
-      inspecaoId: 'inspecao-1',
-      codigoChecklist: '000001',
-      descricaoChecklist: 'Checklist de segurança',
-      revisaoChecklist: '01',
-      item: '1.1',
-      pergunta: 'Equipamento limpo?',
-      resposta: 'Não Conforme',
-      irregularidade: 'Acúmulo de sujeira',
-      correcaoSolicitada: 'Realizar limpeza',
-      area: 'SESMT',
-      gestorId: gestor.id,
-      gestorNome: gestor.nome,
-      gestorEmail: gestor.email,
-      gestorWhatsapp: gestor.whatsapp,
-      solicitante: 'Carlos TST',
-      abertaEm: new Date().toISOString(),
-      criadaEm: new Date().toISOString(),
-      prazoCorrecao: null,
-      informadoPor: null,
-      dataConclusao: null,
-      status: 'PENDENTE',
-      notificacaoStatus: 'PENDENTE',
-      historico: [],
-      observacoes: '',
-      fotoAntesId: null,
-      fotoDepoisId: null
-    };
+  afterEach(() => httpTesting.verify());
 
-    service.saveGestores([gestor]);
-    service.saveSolicitacao(solicitacao);
-    service.atualizarStatus(solicitacao.id, 'EM_ANDAMENTO');
-    service.atualizarStatusNotificacao(solicitacao.id, 'ENVIADA');
+  it('deletes an OS through the API using its encoded identifier', async () => {
+    const request = service.excluirSolicitacao('os/1');
+    const httpRequest = httpTesting.expectOne(
+      `${environment.apiBaseUrl}/service-orders/os%2F1`
+    );
 
-    expect(service.getGestores()).toEqual([gestor]);
-    expect(service.getSolicitacoes()[0]).toEqual({
-      ...solicitacao,
-      status: 'EM_ANDAMENTO',
-      notificacaoStatus: 'ENVIADA'
-    });
+    expect(httpRequest.request.method).toBe('DELETE');
+    httpRequest.flush(null);
+    await request;
   });
 });

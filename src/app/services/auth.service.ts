@@ -23,9 +23,9 @@ export class AuthService {
 
       if (response && response.token) {
         this.usuarioLogado = response.user;
-        
-        // A LINHA MÁGICA QUE FALTAVA: Guardar o token no navegador!
-        localStorage.setItem('token', response.token); 
+        localStorage.setItem('token', response.token);
+        localStorage.setItem('screen_permissions', JSON.stringify(response.user?.permissions || []));
+        localStorage.setItem('user_profile', JSON.stringify(response.user));
         
         return { success: true, message: 'Login realizado com sucesso!' };
       } else {
@@ -38,7 +38,36 @@ export class AuthService {
   }
 
   getUsuarioLogado(): UserProfile | null {
+    if (!this.usuarioLogado) {
+      try {
+        const saved = JSON.parse(localStorage.getItem('user_profile') || 'null');
+        if (saved && typeof saved.id === 'string') this.usuarioLogado = saved;
+      } catch {
+        localStorage.removeItem('user_profile');
+      }
+    }
     return this.usuarioLogado;
+  }
+
+  temPermissao(permission: string): boolean {
+    const user = this.getUsuarioLogado();
+    if (user?.login?.trim().toUpperCase() === 'ADMIN') return true;
+    const permissions = user?.permissions;
+    if (permissions) return permissions.includes(permission);
+    try {
+      const saved = JSON.parse(localStorage.getItem('screen_permissions') || '[]');
+      return Array.isArray(saved) && saved.includes(permission);
+    } catch {
+      return false;
+    }
+  }
+
+  atualizarPermissoesDoUsuario(userId: string, permissions: string[]): void {
+    const user = this.getUsuarioLogado();
+    if (!user || user.id !== userId) return;
+    this.usuarioLogado = { ...user, permissions };
+    localStorage.setItem('screen_permissions', JSON.stringify(permissions));
+    localStorage.setItem('user_profile', JSON.stringify(this.usuarioLogado));
   }
 
   // Deixei o mock provisório na assinatura apenas para não quebrar a tela de checklists
@@ -48,7 +77,8 @@ export class AuthService {
 
   logout() {
     this.usuarioLogado = null;
-    // Quando sair, limpamos o token por segurança
-    localStorage.removeItem('token'); 
+    localStorage.removeItem('token');
+    localStorage.removeItem('screen_permissions');
+    localStorage.removeItem('user_profile');
   }
 }

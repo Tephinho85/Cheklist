@@ -4,6 +4,8 @@ import { firstValueFrom } from 'rxjs';
 import { Checklist, HistoricoInspecao } from '../models/checklist.model';
 import { environment } from '../../environments/environment';
 
+const INSPECTION_METADATA_ITEM = '__CHECKLIST_METADATA__';
+
 @Injectable({ providedIn: 'root' })
 export class ChecklistStorageService {
   private apiUrl = environment.apiBaseUrl;
@@ -44,7 +46,7 @@ export class ChecklistStorageService {
     return this.checklistsCache;
   }
 
-  async salvarChecklistNaApi(checklist: Checklist): Promise<any> {
+  async salvarChecklistNaApi(checklist: Checklist, editar = false): Promise<any> {
     const payload = {
       code: checklist.codigo,
       codigo: checklist.codigo,
@@ -60,13 +62,17 @@ export class ChecklistStorageService {
       itens: checklist.itens
     };
 
-    const salvo = await firstValueFrom(
-      this.http.put(
-        `${this.apiUrl}/checklists/${encodeURIComponent(checklist.codigo)}`,
-        payload,
-        { headers: this.getHeaders() }
-      )
-    );
+    const salvo = editar
+      ? await firstValueFrom(this.http.put(
+          `${this.apiUrl}/checklists/${encodeURIComponent(checklist.codigo)}`,
+          payload,
+          { headers: this.getHeaders() }
+        ))
+      : await firstValueFrom(this.http.post(
+          `${this.apiUrl}/checklists`,
+          payload,
+          { headers: this.getHeaders() }
+        ));
     await this.carregarChecklistsDaApi();
     return salvo;
   }
@@ -87,15 +93,21 @@ export class ChecklistStorageService {
       const rows: any[] = await firstValueFrom(
         this.http.get<any[]>(`${this.apiUrl}/inspections`, { headers: this.getHeaders() })
       );
-      this.historicoCache = (rows || []).map(item => ({
-        id: item.id,
-        codigoChecklist: item.checklist_code || item.codigoChecklist,
-        descricao: item.description || item.descricao,
-        revisao: item.revision || item.revisao,
-        dataExecucao: item.executed_at || item.dataExecucao,
-        responsavel: item.inspector || item.responsavel,
-        respostas: Array.isArray(item.answers || item.respostas) ? (item.answers || item.respostas) : []
-      }));
+      this.historicoCache = (rows || []).map(item => {
+        const respostas = Array.isArray(item.answers || item.respostas) ? (item.answers || item.respostas) : [];
+        const metadados = respostas.find((resposta: any) => resposta.item === INSPECTION_METADATA_ITEM);
+        return {
+          id: item.id,
+          codigoChecklist: item.checklist_code || item.codigoChecklist,
+          descricao: item.description || item.descricao,
+          revisao: item.revision || item.revisao,
+          dataExecucao: item.executed_at || item.dataExecucao,
+          responsavel: item.inspector || item.responsavel,
+          observacoesRonda: metadados?.observacoesRonda || '',
+          ordensServico: metadados?.ordensServico || '',
+          respostas: respostas.filter((resposta: any) => resposta.item !== INSPECTION_METADATA_ITEM)
+        };
+      });
       return this.historicoCache;
     } catch (error) {
       console.error('Erro ao buscar histórico de inspeções da API:', error);
@@ -108,6 +120,18 @@ export class ChecklistStorageService {
   }
 
   async saveInspecao(inspecao: HistoricoInspecao): Promise<any> {
+    const respostas = [...inspecao.respostas];
+    if (inspecao.observacoesRonda || inspecao.ordensServico) {
+      respostas.push({
+        item: INSPECTION_METADATA_ITEM,
+        pergunta: '',
+        resposta: '',
+        observacao: null,
+        observacoesRonda: inspecao.observacoesRonda || '',
+        ordensServico: inspecao.ordensServico || ''
+      });
+    }
+
     const payload = {
       id: inspecao.id,
       checklist_code: inspecao.codigoChecklist,
@@ -115,7 +139,7 @@ export class ChecklistStorageService {
       revision: inspecao.revisao,
       executed_at: inspecao.dataExecucao,
       inspector: inspecao.responsavel,
-      answers: inspecao.respostas
+      answers: respostas
     };
 
     const salva = await firstValueFrom(
