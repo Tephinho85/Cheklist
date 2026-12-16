@@ -90,6 +90,22 @@ Após atualizar, execute `npm run migrate` (tabela `maintenance_plans`, colunas 
 
 As rotas mutáveis geram eventos em `audit_events`; login tem limite de cinco tentativas a cada 15 minutos por processo.
 
+### Dados de demonstração
+
+Para apresentar o app ou conferir o Dashboard e os Indicadores com dados, rode na pasta `server` (depois do `npm run migrate`):
+
+```powershell
+npm run seed-demo               # cria (ou recria do zero) os dados de demonstração
+npm run seed-demo -- --remover  # apaga todos os dados de demonstração
+```
+
+- Cria 3 setores (`DEMO MANUTENÇÃO`, `DEMO OFICINA`, `DEMO SEGURANÇA DO TRABALHO`), 3 gestores, 4 checklists (2 de inspeção e 2 de pré-uso), 6 equipamentos (1 bloqueado), 4 planos preventivos (vencido, na antecedência e em dia), cerca de 100 inspeções dos últimos 4 meses e 13 OS de checklist, avulsas e preventivas. As datas são calculadas a partir do dia em que o comando roda.
+- Tudo fica identificado: nomes e códigos com `DEMO`, ids começando com `demo-` e OS numeradas `DEMO-OS-…`, fora da numeração real.
+- Não cria usuários nem e-mails na fila. Os gestores usam endereços `@example.com`, que não existem.
+- Os setores de demonstração só aparecem para supervisores ou para usuários que os recebam como setor adicional.
+- `--remover` apaga também o que for registrado depois nos setores de demonstração (inspeções, OS, equipamentos) e tira esses setores dos usuários que os tinham como setor adicional. Usuários com um setor de demonstração como setor principal são listados para troca manual.
+- Tudo roda numa transação: se algo falhar, nada é gravado.
+
 ### Publicação na internet (Render)
 
 O arquivo `render.yaml`, na raiz do repositório, publica esta API no [Render](https://render.com) com HTTPS, para que o APK e o app Windows funcionem fora da rede da empresa. O banco continua no Supabase.
