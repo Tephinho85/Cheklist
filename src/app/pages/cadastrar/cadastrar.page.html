@@ -69,7 +69,19 @@
     </div>
 
     <div class="custom-select-card mb-24">
-      <ion-input appUppercase label="Área responsável" label-placement="stacked" formControlName="setor" placeholder="Ex.: Produção, Logística, SESMT"></ion-input>
+      <ion-select
+        label="Setor responsável"
+        label-placement="stacked"
+        formControlName="setor"
+        interface="popover"
+        placeholder="Selecione o setor">
+        @for (setor of setoresDisponiveis; track setor) {
+          <ion-select-option [value]="setor">{{ setor }}</ion-select-option>
+        }
+      </ion-select>
+      @if (setoresDisponiveis.length === 0) {
+        <ion-note color="warning">Nenhum setor ativo. Cadastre os setores na tela Setores.</ion-note>
+      }
     </div>
 
     <div class="custom-select-card mb-24">
@@ -146,6 +158,21 @@
                 formControlName="opcoesTexto">
               </ion-input>
             </div>
+
+            @if (opcoesDoItem(itemForm).length) {
+              <div class="nc-options mb-12">
+                <p class="nc-options-title">Quais respostas indicam não conformidade e abrem OS?</p>
+                @for (opcao of opcoesDoItem(itemForm); track opcao) {
+                  <ion-checkbox
+                    justify="start"
+                    label-placement="end"
+                    [checked]="opcaoMarcadaComoNc(itemForm, opcao)"
+                    (ionChange)="alternarOpcaoNc(itemForm, opcao, $event)">
+                    {{ opcao }}
+                  </ion-checkbox>
+                }
+              </div>
+            }
           }
 
           @if (itemForm.get('tipoResposta')?.value !== '') {

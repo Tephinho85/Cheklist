@@ -11,7 +11,9 @@ import {
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { copyOutline, createOutline, trashOutline, saveOutline, chevronDownOutline, printOutline, timeOutline, searchOutline, closeOutline } from 'ionicons/icons';
-import { PdfService } from '../../services/pdf.service';
+import { DadosRelatorioChecklist, PdfService, RespostaRelatorio } from '../../services/pdf.service';
+import { SetorService } from '../../services/setor.service';
+import { respostaNaoConforme } from '../../utils/conformidade';
 import { ChecklistStorageService } from '../../services/checklist-storage.service';
 import { Checklist, GestorArea, HistoricoInspecao, ItemChecklist, SolicitacaoOs } from '../../models/checklist.model';
 import { GestorOsStorageService } from '../../services/gestor-os-storage.service';
@@ -65,6 +67,7 @@ export class ResponderPage implements OnInit {
   private storageService = inject(ChecklistStorageService);
   private gestorOsStorage = inject(GestorOsStorageService);
   private authService = inject(AuthService);
+  private setorService = inject(SetorService);
   
   constructor() {
     addIcons({ copyOutline, createOutline, trashOutline, saveOutline, chevronDownOutline, printOutline, timeOutline, searchOutline, closeOutline });
@@ -88,37 +91,40 @@ export class ResponderPage implements OnInit {
   }
 
   imprimirPDF() {
-    if (!this.checklistAtual) return;
+    const checklist = this.checklistAtual;
+    if (!checklist) return;
     const formValues = this.checklistForm ? this.checklistForm.value : {};
-    const mapaRespostas: any = {};
+    const respostas: Record<string, RespostaRelatorio> = {};
 
-    this.checklistAtual.itens.forEach((item) => {
+    checklist.itens.forEach((item) => {
       if (item.tipoResposta) {
-        const kResp = this.obterChaveSanitizada('resposta', this.checklistAtual!.codigo, item.item);
-        const kObs = this.obterChaveSanitizada('observacao', this.checklistAtual!.codigo, item.item);
-
-        mapaRespostas[item.item] = {
-          valor: typeof formValues[kResp] === 'string'
-            ? normalizarTextoMaiusculo(formValues[kResp])
-            : formValues[kResp] || '',
-          observacao: normalizarTextoMaiusculo(formValues[kObs])
+        const valor = formValues[this.obterChaveSanitizada('resposta', checklist.codigo, item.item)];
+        respostas[item.item] = {
+          valor: typeof valor === 'string' ? normalizarTextoMaiusculo(valor) : valor ?? '',
+          observacao: normalizarTextoMaiusculo(formValues[this.obterChaveSanitizada('observacao', checklist.codigo, item.item)])
         };
       }
     });
 
-    const respostasAtivas = {
-      respSesmt: '',
-      matSesmt: '',
-      respSetor: '',
-      matSetor: '',
-      setor: '',
+    const usuario = this.authService.getUsuarioLogado();
+    this.pdfService.gerarChecklistPdf(checklist, {
+      ...this.dadosDoSetorParaPdf(checklist.setor),
+      responsavel: normalizarTextoMaiusculo(usuario?.nome),
+      matricula: normalizarTextoMaiusculo(usuario?.login),
       data: new Date().toLocaleDateString('pt-BR'),
-      observacoesRonda: normalizarTextoMaiusculo(formValues.observacoesRonda),
+      observacoes: normalizarTextoMaiusculo(formValues.observacoesRonda),
       ordensServico: normalizarTextoMaiusculo(formValues.ordensServico),
-      respostas: mapaRespostas
-    };
+      respostas
+    });
+  }
 
-    this.pdfService.gerarChecklistPdf(this.checklistAtual, respostasAtivas);
+  private dadosDoSetorParaPdf(area?: string | null): DadosRelatorioChecklist {
+    const setor = this.setorService.configuracao(area);
+    return {
+      setor: setor.nome,
+      tituloRelatorio: setor.tituloRelatorio,
+      rotuloResponsavel: setor.rotuloResponsavel
+    };
   }
 
   async carregarDadosDoBanco(): Promise<void> {
@@ -143,6 +149,8 @@ export class ResponderPage implements OnInit {
       }
       this.construirFormularioExecucao();
       this.changeDetector.markForCheck();
+      // Setores só personalizam o PDF; se falharem, o relatório usa os textos genéricos.
+      void this.setorService.listar().catch(error => console.error('Erro ao carregar setores:', error));
       try {
         this.gestores = await this.gestorOsStorage.getGestores();
         this.changeDetector.markForCheck();
@@ -324,14 +332,14 @@ export class ResponderPage implements OnInit {
     }
   }
 
-  verificarObrigatoriedadeObservacao(itemNum: string, valorSelecionado: any) {
+  verificarObrigatoriedadeObservacao(item: ItemChecklist, valorSelecionado: any) {
     if (!this.checklistAtual) return;
     const codigoCl = this.checklistAtual.codigo;
-    const chaveObs = this.obterChaveSanitizada('observacao', codigoCl, itemNum);
+    const chaveObs = this.obterChaveSanitizada('observacao', codigoCl, item.item);
     const controleObs = this.checklistForm.get(chaveObs);
     
     if (controleObs) {
-      if (valorSelecionado === 'Não Conforme' || valorSelecionado === 'NC') {
+      if (respostaNaoConforme(item, valorSelecionado)) {
         controleObs.setValidators([Validators.required]);
       } else {
         controleObs.clearValidators();
@@ -348,21 +356,18 @@ export class ResponderPage implements OnInit {
     if (controle && controle.value !== valorSelecionado) {
       controle.setValue(valorSelecionado);
     }
-    this.verificarObrigatoriedadeObservacao(item.item, valorSelecionado);
-    if (this.valorNaoConforme(valorSelecionado)) {
+    this.verificarObrigatoriedadeObservacao(item, valorSelecionado);
+    if (respostaNaoConforme(item, valorSelecionado)) {
       await this.abrirSolicitacaoOs(item, valorSelecionado);
     }
   }
 
-  private valorNaoConforme(valor: unknown): boolean {
-    const resposta = String(valor || '').trim().toLocaleLowerCase('pt-BR');
-    return resposta === 'não conforme' || resposta === 'nao conforme' || resposta === 'nc';
-  }
-
   isRespostaNaoConforme(itemNum: string): boolean {
-    if (!this.checklistAtual || !this.checklistForm) return false;
-    const chaveResposta = this.obterChaveSanitizada('resposta', this.checklistAtual.codigo, itemNum);
-    return this.valorNaoConforme(this.checklistForm.get(chaveResposta)?.value);
+    const checklist = this.checklistAtual;
+    if (!checklist || !this.checklistForm) return false;
+    const item = checklist.itens.find(candidato => candidato.item === itemNum);
+    const chaveResposta = this.obterChaveSanitizada('resposta', checklist.codigo, itemNum);
+    return respostaNaoConforme(item, this.checklistForm.get(chaveResposta)?.value);
   }
 
   osCriadaParaItem(itemNum: string): string | null {
@@ -377,7 +382,8 @@ export class ResponderPage implements OnInit {
 
   async abrirSolicitacaoOs(item: ItemChecklist, respostaSelecionada?: unknown): Promise<void> {
     const checklist = this.checklistAtual;
-    if (!checklist || !this.valorNaoConforme(
+    if (!checklist || !respostaNaoConforme(
+      item,
       respostaSelecionada ?? this.checklistForm.get(
         this.obterChaveSanitizada('resposta', checklist.codigo, item.item)
       )?.value
@@ -767,11 +773,11 @@ export class ResponderPage implements OnInit {
       codigo: inspecao.codigoChecklist,
       descricao: inspecao.descricao,
       revisao: inspecao.revisao || checklistCadastrado?.revisao || '',
-      setor: checklistCadastrado?.setor || '',
+      setor: inspecao.area || checklistCadastrado?.setor || '',
       itens
     };
 
-    const respostas = Object.fromEntries(inspecao.respostas.map(resposta => [
+    const respostas: Record<string, RespostaRelatorio> = Object.fromEntries(inspecao.respostas.map(resposta => [
       resposta.item,
       {
         valor: typeof resposta.resposta === 'string'
@@ -782,13 +788,11 @@ export class ResponderPage implements OnInit {
     ]));
 
     this.pdfService.gerarChecklistPdf(checklist, {
-      respSesmt: normalizarTextoMaiusculo(inspecao.responsavel),
-      matSesmt: '',
-      respSetor: '',
-      matSetor: '',
-      setor: normalizarTextoMaiusculo(checklist.setor),
+      ...this.dadosDoSetorParaPdf(inspecao.area || checklist.setor),
+      responsavel: normalizarTextoMaiusculo(inspecao.responsavel),
+      matricula: normalizarTextoMaiusculo(inspecao.responsavelMatricula),
       data: new Date(inspecao.dataExecucao).toLocaleDateString('pt-BR'),
-      observacoesRonda: normalizarTextoMaiusculo(inspecao.observacoesRonda),
+      observacoes: normalizarTextoMaiusculo(inspecao.observacoesRonda),
       ordensServico: normalizarTextoMaiusculo(inspecao.ordensServico),
       respostas
     });

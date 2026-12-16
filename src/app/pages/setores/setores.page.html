@@ -1,0 +1,115 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-menu-button></ion-menu-button>
+    </ion-buttons>
+    <ion-title>Setores</ion-title>
+    <ion-buttons slot="end">
+      <ion-button *ngIf="podeGerenciar" aria-label="Adicionar setor" (click)="abrirNovoSetor()">
+        <ion-icon slot="icon-only" name="add-outline"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <ion-item lines="none" class="intro">
+    <ion-label class="ion-text-wrap">
+      <p>
+        Cadastre os setores que usam o app (ex.: Segurança do Trabalho, Manutenção, Oficina, Obras).
+        Checklists, usuários e gestores são ligados a um destes setores, e o título e o rótulo
+        do responsável aparecem no PDF dos checklists do setor.
+      </p>
+      <p *ngIf="!podeGerenciar">Somente supervisores podem alterar os setores.</p>
+    </ion-label>
+  </ion-item>
+
+  @if (erroCarregamento) {
+    <ion-item color="danger" lines="none">
+      <ion-label>{{ erroCarregamento }}</ion-label>
+    </ion-item>
+  }
+
+  @if (carregando) {
+    <ion-item lines="none">
+      <ion-label class="ion-text-center">Carregando setores...</ion-label>
+    </ion-item>
+  }
+
+  <ion-list *ngIf="setores.length; else listaVazia">
+    <ion-item *ngFor="let setor of setores">
+      <ion-icon slot="start" name="business-outline" aria-hidden="true"></ion-icon>
+      <ion-label class="ion-text-wrap">
+        <h2>{{ setor.nome }}</h2>
+        <p>Título do PDF: {{ setor.tituloRelatorio }}</p>
+        <p>Responsável no PDF: {{ setor.rotuloResponsavel }}</p>
+        <ion-badge [color]="setor.ativo ? 'success' : 'medium'">
+          {{ setor.ativo ? 'Ativo' : 'Inativo' }}
+        </ion-badge>
+      </ion-label>
+      <ion-buttons slot="end" *ngIf="podeGerenciar">
+        <ion-button [attr.aria-label]="'Editar ' + setor.nome" (click)="abrirEdicao(setor)">
+          <ion-icon slot="icon-only" name="create-outline"></ion-icon>
+        </ion-button>
+        <ion-button color="danger" [attr.aria-label]="'Excluir ' + setor.nome" (click)="excluirSetor(setor)">
+          <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+        </ion-button>
+      </ion-buttons>
+    </ion-item>
+  </ion-list>
+
+  <ng-template #listaVazia>
+    @if (!carregando && !erroCarregamento) {
+      <ion-item lines="none">
+        <ion-label class="ion-text-center">Nenhum setor cadastrado.</ion-label>
+      </ion-item>
+    }
+  </ng-template>
+
+  <ion-modal [isOpen]="isModalOpen" (didDismiss)="fecharModal()">
+    <ng-template>
+      <ion-header>
+        <ion-toolbar>
+          <ion-title>{{ setorEmEdicao ? 'Editar setor' : 'Novo setor' }}</ion-title>
+          <ion-buttons slot="end">
+            <ion-button (click)="fecharModal()">Cancelar</ion-button>
+          </ion-buttons>
+        </ion-toolbar>
+      </ion-header>
+      <ion-content>
+        <form [formGroup]="setorForm" (ngSubmit)="salvarSetor()">
+          <ion-list>
+            <ion-item>
+              <ion-label position="stacked">Nome do setor</ion-label>
+              <ion-input appUppercase formControlName="nome" maxlength="60"
+                placeholder="Ex.: MANUTENÇÃO, OFICINA, OBRAS, SESMT"></ion-input>
+            </ion-item>
+            <ion-note *ngIf="setorEmEdicao" color="medium" class="ion-padding-horizontal">
+              Ao renomear, checklists, usuários, gestores, inspeções e OS do setor passam para o novo nome.
+            </ion-note>
+            <ion-item>
+              <ion-label position="stacked">Título do relatório (PDF)</ion-label>
+              <ion-input appUppercase formControlName="tituloRelatorio"
+                [placeholder]="tituloPadrao"></ion-input>
+            </ion-item>
+            <ion-item>
+              <ion-label position="stacked">Rótulo de quem preenche (PDF)</ion-label>
+              <ion-input appUppercase formControlName="rotuloResponsavel"
+                [placeholder]="rotuloPadrao"></ion-input>
+            </ion-item>
+            <ion-item>
+              <ion-label>Setor ativo</ion-label>
+              <ion-toggle formControlName="ativo" slot="end"></ion-toggle>
+            </ion-item>
+            <ion-note color="medium" class="ion-padding-horizontal">
+              Setores inativos não aparecem em novos cadastros, mas os registros existentes continuam.
+            </ion-note>
+          </ion-list>
+          <div class="ion-padding">
+            <ion-button expand="block" type="submit" [disabled]="setorForm.invalid">Salvar setor</ion-button>
+          </div>
+        </form>
+      </ion-content>
+    </ng-template>
+  </ion-modal>
+</ion-content>

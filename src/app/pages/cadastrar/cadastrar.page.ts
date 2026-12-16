@@ -1,10 +1,10 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
-import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
   AlertController, IonButton, IonButtons, IonCheckbox, IonContent, IonFooter, IonHeader,
-  IonIcon, IonInput, IonItem, IonLabel, IonList, IonMenuButton, IonModal,
+  IonIcon, IonInput, IonItem, IonLabel, IonList, IonMenuButton, IonModal, IonNote,
   IonSearchbar, IonSelect, IonSelectOption, IonTitle, IonToolbar, ToastController
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
@@ -13,6 +13,8 @@ import { Checklist, ItemChecklist } from '../../models/checklist.model';
 import { ChecklistStorageService } from '../../services/checklist-storage.service';
 import { AuthService } from '../../services/auth.service';
 import { PdfService } from '../../services/pdf.service';
+import { SetorService } from '../../services/setor.service';
+import { opcoesNaoConformesPadrao } from '../../utils/conformidade';
 import { UppercaseInputDirective } from '../../directives/uppercase-input.directive';
 import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
 
@@ -24,7 +26,7 @@ import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
   imports: [
     CommonModule, ReactiveFormsModule, UppercaseInputDirective, IonButton, IonButtons, IonCheckbox,
     IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonItem, IonLabel,
-    IonList, IonMenuButton, IonModal, IonSearchbar, IonSelect, IonSelectOption,
+    IonList, IonMenuButton, IonModal, IonNote, IonSearchbar, IonSelect, IonSelectOption,
     IonTitle, IonToolbar
   ]
 })
@@ -43,6 +45,8 @@ export class CadastrarPage implements OnInit {
   private readonly toastController = inject(ToastController);
   private readonly alertController = inject(AlertController);
   private readonly authService = inject(AuthService);
+  private readonly setorService = inject(SetorService);
+  setoresDisponiveis: string[] = [];
 
   get podeCriarChecklist(): boolean {
     return this.authService.temPermissao('CADASTRAR_CHECKLIST');
@@ -62,6 +66,7 @@ export class CadastrarPage implements OnInit {
 
   async ngOnInit(): Promise<void> {
     this.inicializarFormulario();
+    void this.carregarSetores();
     this.checklistsCadastrados = await this.storageService.carregarChecklistsDaApi();
 
     this.route.queryParams.subscribe(params => {
@@ -76,7 +81,59 @@ export class CadastrarPage implements OnInit {
   }
 
   async ionViewWillEnter(): Promise<void> {
+    void this.carregarSetores();
     this.checklistsCadastrados = await this.storageService.carregarChecklistsDaApi();
+  }
+
+  async carregarSetores(): Promise<void> {
+    try {
+      await this.setorService.listar();
+    } catch (error: any) {
+      console.error('Erro ao carregar setores:', error);
+      await this.mostrarToast(error.error?.error || 'Não foi possível carregar a lista de setores.', 'warning');
+    }
+    this.atualizarSetoresDisponiveis();
+  }
+
+  /** Supervisores escolhem qualquer setor ativo; os demais só o próprio setor. */
+  private atualizarSetoresDisponiveis(): void {
+    const setorAtual = this.novoChecklistForm?.get('setor')?.value || '';
+    const usuario = this.authService.getUsuarioLogado();
+    if (usuario?.accessLevel === 'SUPERVISOR') {
+      this.setoresDisponiveis = this.setorService.opcoesParaSelecao(setorAtual);
+      return;
+    }
+    const proprio = normalizarTextoMaiusculo(usuario?.setor);
+    this.setoresDisponiveis = [...new Set([proprio, normalizarTextoMaiusculo(setorAtual)].filter(Boolean))];
+  }
+
+  /** Opções digitadas no item (separadas por vírgula), já em maiúsculas e sem repetição. */
+  opcoesDoItem(itemForm: AbstractControl): string[] {
+    const tipo = itemForm.get('tipoResposta')?.value;
+    if (tipo !== 'Selecao' && tipo !== 'Radio') return [];
+    return this.separarOpcoes(itemForm.get('opcoesTexto')?.value);
+  }
+
+  opcaoMarcadaComoNc(itemForm: AbstractControl, opcao: string): boolean {
+    const marcadas: string[] = itemForm.get('opcoesNaoConformes')?.value || [];
+    return marcadas.includes(opcao);
+  }
+
+  alternarOpcaoNc(itemForm: AbstractControl, opcao: string, event: CustomEvent<{ checked: boolean }>): void {
+    const marcadas: string[] = itemForm.get('opcoesNaoConformes')?.value || [];
+    const atualizadas = event.detail.checked
+      ? [...new Set([...marcadas, opcao])]
+      : marcadas.filter(valor => valor !== opcao);
+    itemForm.get('opcoesNaoConformes')?.setValue(atualizadas);
+  }
+
+  private separarOpcoes(texto: unknown): string[] {
+    return [...new Set(
+      String(texto || '')
+        .split(',')
+        .map(opcao => normalizarTextoMaiusculo(opcao))
+        .filter(Boolean)
+    )];
   }
 
   get itensArray(): FormArray {
@@ -111,6 +168,12 @@ export class CadastrarPage implements OnInit {
       descricao: [item?.descricao || '', Validators.required],
       tipoResposta: [item?.tipoResposta || 'Selecao'],
       opcoesTexto: [item?.opcoes ? item.opcoes.join(',') : 'Conforme,Não Conforme,N/A'],
+      opcoesNaoConformes: [
+        (Array.isArray(item?.opcoesNaoConformes)
+          ? item!.opcoesNaoConformes
+          : opcoesNaoConformesPadrao(item?.opcoes ?? ['Não Conforme'])
+        ).map(opcao => normalizarTextoMaiusculo(opcao))
+      ],
       obrigatorio: [item?.obrigatorio ?? true]
     });
   }
@@ -160,23 +223,24 @@ export class CadastrarPage implements OnInit {
     (checklist.itens || []).forEach(item => {
       this.itensArray.push(this.criarGrupoItem(item));
     });
+    this.atualizarSetoresDisponiveis();
   }
 
   limparParaNovoCadastro(): void {
     this.modoEdicao = false;
     this.codigoChecklistEdicao = '';
     this.inicializarFormulario();
+    this.atualizarSetoresDisponiveis();
   }
 
   private montarObjetoChecklist(): Checklist {
     const raw = this.novoChecklistForm.getRawValue();
     const itens: ItemChecklist[] = (raw.itens || []).map((i: any) => {
       const possuiResposta = !!i.tipoResposta;
-      const opcoes = (i.tipoResposta === 'Selecao' || i.tipoResposta === 'Radio')
-        ? String(i.opcoesTexto || '')
-            .split(',')
-            .map((op: string) => normalizarTextoMaiusculo(op))
-            .filter(Boolean)
+      const possuiOpcoes = i.tipoResposta === 'Selecao' || i.tipoResposta === 'Radio';
+      const opcoes = possuiOpcoes ? this.separarOpcoes(i.opcoesTexto) : undefined;
+      const opcoesNaoConformes = possuiOpcoes
+        ? (i.opcoesNaoConformes || []).filter((opcao: string) => opcoes!.includes(opcao))
         : undefined;
 
       return {
@@ -184,6 +248,7 @@ export class CadastrarPage implements OnInit {
         descricao: normalizarTextoMaiusculo(i.descricao),
         tipoResposta: possuiResposta ? i.tipoResposta : undefined,
         opcoes,
+        opcoesNaoConformes,
         obrigatorio: possuiResposta ? Boolean(i.obrigatorio) : false,
         observacaoTipo: possuiResposta ? 'Texto Livre' : undefined
       };
@@ -258,19 +323,12 @@ export class CadastrarPage implements OnInit {
       return;
     }
 
-    const respostasEmBranco = {
-      respSesmt: '',
-      matSesmt: '',
-      respSetor: '',
-      matSetor: '',
-      setor: checklist.setor || '',
-      data: new Date().toLocaleDateString('pt-BR'),
-      observacoesRonda: '',
-      ordensServico: '',
-      respostas: {}
-    };
-
-    this.pdfService.gerarChecklistPdf(checklist, respostasEmBranco);
+    const setor = this.setorService.configuracao(checklist.setor);
+    this.pdfService.gerarChecklistPdf(checklist, {
+      setor: setor.nome,
+      tituloRelatorio: setor.tituloRelatorio,
+      rotuloResponsavel: setor.rotuloResponsavel
+    });
   }
 
   private async mostrarToast(message: string, color: string): Promise<void> {

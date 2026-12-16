@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
   AlertController, IonBadge, IonButton, IonButtons, IonContent, IonHeader, IonIcon,
-  IonInput, IonItem, IonLabel, IonList, IonMenuButton, IonModal,
+  IonInput, IonItem, IonLabel, IonList, IonMenuButton, IonModal, IonNote, IonSelect, IonSelectOption,
   IonTitle, IonToggle, IonToolbar, ToastController
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
@@ -11,6 +11,7 @@ import { addOutline, createOutline, personOutline, trashOutline } from 'ionicons
 import { GestorArea } from '../../models/checklist.model';
 import { GestorOsStorageService } from '../../services/gestor-os-storage.service';
 import { AuthService } from '../../services/auth.service';
+import { SetorService } from '../../services/setor.service';
 import { UppercaseInputDirective } from '../../directives/uppercase-input.directive';
 import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
 
@@ -22,7 +23,7 @@ import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
   imports: [
     CommonModule, ReactiveFormsModule, UppercaseInputDirective, IonBadge, IonButton, IonButtons, IonContent,
     IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonMenuButton,
-    IonModal, IonTitle, IonToggle, IonToolbar
+    IonModal, IonNote, IonSelect, IonSelectOption, IonTitle, IonToggle, IonToolbar
   ]
 })
 export class GestoresPage implements OnInit {
@@ -35,6 +36,8 @@ export class GestoresPage implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly storage = inject(GestorOsStorageService);
   private readonly authService = inject(AuthService);
+  private readonly setorService = inject(SetorService);
+  setoresDisponiveis: string[] = [];
   private readonly toastController = inject(ToastController);
   private readonly alertController = inject(AlertController);
   private carregamentoGestores: Promise<void> | null = null;
@@ -66,6 +69,28 @@ export class GestoresPage implements OnInit {
 
   ngOnInit(): void {
     void this.carregarGestores();
+    void this.carregarSetores();
+  }
+
+  async carregarSetores(): Promise<void> {
+    try {
+      await this.setorService.listar();
+    } catch (error: any) {
+      console.error('Erro ao carregar setores:', error);
+      await this.mostrarToast(error.error?.error || 'Não foi possível carregar a lista de setores.', 'warning');
+    }
+  }
+
+  /** Supervisores escolhem qualquer setor ativo; os demais só o próprio setor. */
+  private atualizarSetoresDisponiveis(setorAtual: string): void {
+    const usuario = this.authService.getUsuarioLogado();
+    if (usuario?.accessLevel === 'SUPERVISOR') {
+      this.setoresDisponiveis = this.setorService.opcoesParaSelecao(setorAtual);
+      return;
+    }
+    this.setoresDisponiveis = [...new Set(
+      [normalizarTextoMaiusculo(usuario?.setor), normalizarTextoMaiusculo(setorAtual)].filter(Boolean)
+    )];
   }
 
   ionViewWillEnter(): void {
@@ -74,6 +99,7 @@ export class GestoresPage implements OnInit {
       return;
     }
     void this.carregarGestores();
+    void this.carregarSetores();
   }
 
   async carregarGestores(): Promise<boolean> {
@@ -111,6 +137,7 @@ export class GestoresPage implements OnInit {
   abrirNovoGestor(): void {
     this.gestorEmEdicao = null;
     this.gestorForm.reset({ area: '', ativo: true, nome: '', email: '', whatsapp: '' });
+    this.atualizarSetoresDisponiveis('');
     this.isModalOpen = true;
   }
 
@@ -123,6 +150,7 @@ export class GestoresPage implements OnInit {
       whatsapp: gestor.whatsapp,
       ativo: gestor.ativo
     });
+    this.atualizarSetoresDisponiveis(gestor.area);
     this.isModalOpen = true;
   }
 

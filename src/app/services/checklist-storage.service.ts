@@ -103,6 +103,8 @@ export class ChecklistStorageService {
           revisao: item.revision || item.revisao,
           dataExecucao: item.executed_at || item.dataExecucao,
           responsavel: item.inspector || item.responsavel,
+          responsavelMatricula: item.inspector_login || item.responsavelMatricula || '',
+          area: item.area || '',
           observacoesRonda: metadados?.observacoesRonda || '',
           ordensServico: metadados?.ordensServico || '',
           respostas: respostas.filter((resposta: any) => resposta.item !== INSPECTION_METADATA_ITEM)

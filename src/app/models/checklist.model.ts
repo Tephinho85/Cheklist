@@ -7,6 +7,11 @@ export interface ItemChecklist {
   descricao: string;
   tipoResposta: TipoResposta;
   opcoes: string[];
+  /**
+   * Opções que indicam não conformidade e abrem OS (ex.: "RUIM", "REPROVADO").
+   * Ausente em checklists antigos: vale "Não Conforme"/"NC".
+   */
+  opcoesNaoConformes?: string[];
   obrigatorio: boolean;
   observacaoTipo: string | null;
 }
@@ -36,6 +41,9 @@ export interface HistoricoInspecao {
   revisao?: string;
   dataExecucao: string;
   responsavel?: string;
+  /** Login/matrícula de quem executou (vem da API; não é enviado ao gravar). */
+  responsavelMatricula?: string;
+  area?: string;
   observacoesRonda?: string;
   ordensServico?: string;
   respostas: RespostaInspecao[];

@@ -23,6 +23,10 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/utilizadores/utilizadores.page').then((m) => m.UtilizadoresPage)
   },
   {
+    path: 'setores',
+    loadComponent: () => import('./pages/setores/setores.page').then((m) => m.SetoresPage)
+  },
+  {
     path: 'gestores',
     loadComponent: () => import('./pages/gestores/gestores.page').then((m) => m.GestoresPage)
   },

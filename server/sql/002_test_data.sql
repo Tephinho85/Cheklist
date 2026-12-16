@@ -1,3 +1,9 @@
+INSERT INTO areas (name, report_title, inspector_label)
+VALUES
+  ('SESMT', 'CHECK LIST DE SEGURANÇA', 'RESPONSÁVEL PREENCHIMENTO SESMT'),
+  ('MANUTENCAO', 'CHECKLIST DE MANUTENÇÃO', 'TÉCNICO RESPONSÁVEL')
+ON CONFLICT (name) DO NOTHING;
+
 INSERT INTO checklists (code, revision, description, area, monthly_inspection_goal, items)
 VALUES (
   '000001',

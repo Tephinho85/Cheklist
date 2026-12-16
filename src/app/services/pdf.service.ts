@@ -2,6 +2,8 @@ import { Injectable } from '@angular/core';
 import * as pdfMake from 'pdfmake/build/pdfmake';
 import * as pdfFonts from 'pdfmake/build/vfs_fonts';
 import { Checklist, ItemChecklist } from '../models/checklist.model';
+import { ROTULO_RESPONSAVEL_PADRAO, TITULO_RELATORIO_PADRAO } from '../models/setor.model';
+import { classificarResposta, opcaoNaoSeAplica, opcoesNaoConformesPadrao } from '../utils/conformidade';
 
 const pdfMakeInstance: any = (pdfMake as any).default || pdfMake;
 const pdfFontsInstance: any = (pdfFonts as any).default || pdfFonts;
@@ -12,103 +14,125 @@ if (pdfFontsInstance && pdfFontsInstance.pdfMake) {
   pdfMakeInstance.vfs = pdfFontsInstance.vfs;
 }
 
+export interface RespostaRelatorio {
+  valor: unknown;
+  observacao?: string | null;
+}
+
+/** Dados do cabeçalho e das respostas do PDF. Todos opcionais: sem eles sai a ficha em branco. */
+export interface DadosRelatorioChecklist {
+  tituloRelatorio?: string;
+  rotuloResponsavel?: string;
+  responsavel?: string;
+  matricula?: string;
+  setor?: string;
+  data?: string;
+  observacoes?: string;
+  ordensServico?: string;
+  respostas?: Record<string, RespostaRelatorio>;
+}
+
 @Injectable({
   providedIn: 'root'
 })
 export class PdfService {
 
-  gerarChecklistPdf(checklistData: Checklist, respostasData: any = {}) {
+  gerarChecklistPdf(checklistData: Checklist, dados: DadosRelatorioChecklist = {}) {
     if (!checklistData) {
       console.error('Checklist está nulo ou indefinido.');
       return;
     }
 
-    const resp = respostasData || {};
-
     try {
-      const docDefinition: any = {
-        pageSize: 'A4',
-        pageMargins: [20, 20, 20, 20],
-        content: [
-          {
-            table: {
-              widths: ['*', 80],
-              body: [
-                [
-                  { text: `CHECK LIST DE SEGURANÇA: ${checklistData.descricao || 'DESOSSA'}`, style: 'headerTitle', alignment: 'center' },
-                  { text: `Nº: ${checklistData.codigo || ''}\nRevisão: ${checklistData.revisao || '01'}`, style: 'subText', alignment: 'right' }
-                ]
-              ]
-            },
-            layout: 'box'
-          },
-          { text: '\n' },
-          {
-            table: {
-              widths: ['*', 120, '*'],
-              body: [
-                [
-                  { text: `RESPONSÁVEL PREENCHIMENTO SESMT: ${resp.respSesmt || ''}`, style: 'infoField' },
-                  { text: `MAT.: ${resp.matSesmt || ''}`, style: 'infoField' },
-                  { text: `DATA DO PREENCHIMENTO: ${resp.data || new Date().toLocaleDateString('pt-BR')}`, style: 'infoField' }
-                ],
-                [
-                  { text: `SETOR: ${resp.setor || ''}`, style: 'infoField' },
-                  { text: `RESPONSÁVEL PELO SETOR: ${resp.respSetor || ''}`, style: 'infoField', colSpan: 2 },
-                  {}
-                ]
-              ]
-            },
-            layout: 'box'
-          },
-          { text: '\n' },
-          ...this.construirTabelasItens(checklistData.itens, resp.respostas || {}),
-          { text: '9. OUTRAS OBSERVAÇÕES IMPORTANTES DA RONDA', style: 'sectionHeader' },
-          {
-            table: {
-              widths: ['*'],
-              body: [[{ text: resp.observacoesRonda || '\n\n\n' }]]
-            }
-          },
-          { text: '\n' },
-          { text: '10. TEVE ALGUMA O.S. ABERTA? SE SIM, INFORMAR O ITEM E O NÚMERO DA OS ABAIXO.', style: 'sectionHeader' },
-          {
-            table: {
-              widths: ['*'],
-              body: [[{ text: resp.ordensServico || '\n\n\n' }]]
-            }
-          },
-          { text: '\n\n' },
-          {
-            table: {
-              widths: ['*', '*'],
-              body: [
-                [
-                  { text: `RESPONSÁVEL PELO PREENCHIMENTO: ${resp.respSesmt || ''}\nMAT.: ${resp.matSesmt || ''}`, style: 'infoField' },
-                  { text: `RESPONSÁVEL PELO SETOR: ${resp.respSetor || ''}\nMAT.: ${resp.matSetor || ''}`, style: 'infoField' }
-                ]
-              ]
-            },
-            layout: 'box'
-          }
-        ],
-        styles: {
-          headerTitle: { fontSize: 11, bold: true },
-          subText: { fontSize: 8 },
-          infoField: { fontSize: 8, bold: true },
-          sectionHeader: { fontSize: 9, bold: true, margin: [0, 4, 0, 2] },
-          tableHeader: { fontSize: 8, bold: true, alignment: 'center', fillColor: '#f0f0f0' },
-          tableBody: { fontSize: 8 }
-        }
-      };
-
-      pdfMakeInstance.createPdf(docDefinition).open();
+      pdfMakeInstance.createPdf(this.montarDocumento(checklistData, dados)).open();
     } catch (error) {
       console.error('Erro ao gerar o PDF:', error);
     }
   }
 
-  private construirTabelasItens(itens: ItemChecklist[], respostas: any = {}): any[] {
+  montarDocumento(checklistData: Checklist, dados: DadosRelatorioChecklist = {}): any {
+    const titulo = dados.tituloRelatorio || TITULO_RELATORIO_PADRAO;
+    const rotuloResponsavel = dados.rotuloResponsavel || ROTULO_RESPONSAVEL_PADRAO;
+    const setor = dados.setor || checklistData.setor || '';
+
+    return {
+      pageSize: 'A4',
+      pageMargins: [20, 20, 20, 20],
+      content: [
+        {
+          table: {
+            widths: ['*', 80],
+            body: [
+              [
+                { text: `${titulo}: ${checklistData.descricao || ''}`, style: 'headerTitle', alignment: 'center' },
+                { text: `Nº: ${checklistData.codigo || ''}\nRevisão: ${checklistData.revisao || '01'}`, style: 'subText', alignment: 'right' }
+              ]
+            ]
+          },
+          layout: 'box'
+        },
+        { text: '\n' },
+        {
+          table: {
+            widths: ['*', 120, '*'],
+            body: [
+              [
+                { text: `${rotuloResponsavel}: ${dados.responsavel || ''}`, style: 'infoField' },
+                { text: `MAT.: ${dados.matricula || ''}`, style: 'infoField' },
+                { text: `DATA DO PREENCHIMENTO: ${dados.data || new Date().toLocaleDateString('pt-BR')}`, style: 'infoField' }
+              ],
+              [
+                { text: `SETOR: ${setor}`, style: 'infoField' },
+                { text: 'RESPONSÁVEL PELO SETOR:', style: 'infoField', colSpan: 2 },
+                {}
+              ]
+            ]
+          },
+          layout: 'box'
+        },
+        { text: '\n' },
+        ...this.construirTabelasItens(checklistData.itens, dados.respostas || {}),
+        { text: 'OBSERVAÇÕES GERAIS', style: 'sectionHeader' },
+        {
+          table: {
+            widths: ['*'],
+            body: [[{ text: dados.observacoes || '\n\n\n' }]]
+          }
+        },
+        { text: '\n' },
+        { text: 'ORDENS DE SERVIÇO ABERTAS NESTA INSPEÇÃO (ITEM E NÚMERO DA OS)', style: 'sectionHeader' },
+        {
+          table: {
+            widths: ['*'],
+            body: [[{ text: dados.ordensServico || '\n\n\n' }]]
+          }
+        },
+        { text: '\n\n' },
+        {
+          table: {
+            widths: ['*', '*'],
+            body: [
+              [
+                { text: `${rotuloResponsavel}: ${dados.responsavel || ''}\nMAT.: ${dados.matricula || ''}\n\nASSINATURA:`, style: 'infoField' },
+                { text: 'RESPONSÁVEL PELO SETOR:\nMAT.:\n\nASSINATURA:', style: 'infoField' }
+              ]
+            ]
+          },
+          layout: 'box'
+        }
+      ],
+      styles: {
+        headerTitle: { fontSize: 11, bold: true },
+        subText: { fontSize: 8 },
+        infoField: { fontSize: 8, bold: true },
+        sectionHeader: { fontSize: 9, bold: true, margin: [0, 4, 0, 2] },
+        tableHeader: { fontSize: 8, bold: true, alignment: 'center', fillColor: '#f0f0f0' },
+        tableBody: { fontSize: 8 }
+      }
+    };
+  }
+
+  private construirTabelasItens(itens: ItemChecklist[], respostas: Record<string, RespostaRelatorio>): any[] {
     const conteudo: any[] = [];
     if (!itens || itens.length === 0) return conteudo;
 
@@ -134,7 +158,7 @@ export class PdfService {
     return conteudo;
   }
 
-  private gerarTabelaGrupo(tituloGrupo: string, itens: ItemChecklist[], respostas: any): any {
+  private gerarTabelaGrupo(tituloGrupo: string, itens: ItemChecklist[], respostas: Record<string, RespostaRelatorio>): any {
     const cell = (text: string, alignment = 'left', style = 'tableBody', colSpan = 1) => ({
       text,
       style,
@@ -165,21 +189,20 @@ export class PdfService {
       cell('OK', 'center', 'tableHeader'),
       cell('NC', 'center', 'tableHeader'),
       cell('NA', 'center', 'tableHeader'),
-      cell('Observação', 'left', 'tableHeader')
+      cell('Resposta / Observação', 'left', 'tableHeader')
     ]);
 
     itens.forEach((item) => {
-      const resp = respostas[item.item] || {};
-      const valor = resp.valor || '';
-      const valorNormalizado = String(valor).trim().toLocaleUpperCase('pt-BR');
+      const resposta = respostas[item.item] || { valor: '' };
+      const classificacao = classificarResposta(item, resposta.valor);
 
       body.push([
         cell(item.item, 'center'),
         cell(item.descricao, 'left'),
-        cell(valorNormalizado === 'OK' || valorNormalizado === 'CONFORME' ? 'X' : '', 'center'),
-        cell(valorNormalizado === 'NC' || valorNormalizado === 'NÃO CONFORME' ? 'X' : '', 'center'),
-        cell(['NA', 'N/A', 'NÃO SE APLICA'].includes(valorNormalizado) ? 'X' : '', 'center'),
-        cell(resp.observacao || '', 'left')
+        cell(classificacao === 'CONFORME' ? 'X' : '', 'center'),
+        cell(classificacao === 'NAO_CONFORME' ? 'X' : '', 'center'),
+        cell(classificacao === 'NAO_SE_APLICA' ? 'X' : '', 'center'),
+        cell(this.textoRespostaObservacao(resposta), 'left')
       ]);
     });
 
@@ -191,5 +214,20 @@ export class PdfService {
       },
       margin: [0, 0, 0, 6]
     };
+  }
+
+  /**
+   * As colunas OK/NC/NA já mostram as respostas padrão. Respostas próprias do setor
+   * (ex.: "RUIM", um número medido, um texto) aparecem escritas junto da observação.
+   */
+  private textoRespostaObservacao(resposta: RespostaRelatorio): string {
+    const valor = resposta.valor === null || resposta.valor === undefined ? '' : String(resposta.valor).trim();
+    const valorMaiusculo = valor.toLocaleUpperCase('pt-BR');
+    const respostaPadrao = ['CONFORME', 'OK'].includes(valorMaiusculo) ||
+      opcaoNaoSeAplica(valor) || opcoesNaoConformesPadrao([valor]).length > 0;
+    const partes = [];
+    if (valor && !respostaPadrao) partes.push(valor);
+    if (resposta.observacao) partes.push(String(resposta.observacao));
+    return partes.join(' — ');
   }
 }

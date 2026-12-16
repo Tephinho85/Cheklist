@@ -174,6 +174,158 @@ function areasIguais(areaA, areaB) {
   return String(areaA || '').trim().toLocaleUpperCase() === String(areaB || '').trim().toLocaleUpperCase();
 }
 
+function normalizarNomeSetor(nome) {
+  return String(nome || '').trim().replace(/\s+/g, ' ').toLocaleUpperCase('pt-BR');
+}
+
+// Confere se a área informada está cadastrada e devolve o nome oficial do setor.
+// Em cadastros novos o setor também precisa estar ativo.
+async function resolverSetor(area, { exigirAtivo = true } = {}) {
+  const nome = normalizarNomeSetor(area);
+  if (!nome) return null;
+  const { rows } = await pool.query('SELECT name, active FROM areas WHERE name = $1', [nome]);
+  if (!rows[0] || (exigirAtivo && !rows[0].active)) return null;
+  return rows[0].name;
+}
+
+const ERRO_SETOR = 'Setor não cadastrado ou inativo. Cadastre-o na tela Setores.';
+
+// Tabelas que guardam o nome do setor como texto (mantidas iguais ao renomear/mesclar).
+const TABELAS_COM_SETOR = ['checklists', 'app_users', 'area_managers', 'inspections', 'service_orders'];
+
+function exigirSupervisorSetores(req, res, next) {
+  if (req.user.access_level === 'SUPERVISOR') return next();
+  return res.status(403).json({ error: 'Somente um supervisor pode gerenciar setores.' });
+}
+
+function setorDoCorpo(body) {
+  const reportTitle = normalizarNomeSetor(body.report_title ?? body.tituloRelatorio) || 'CHECKLIST DE INSPEÇÃO';
+  const inspectorLabel = normalizarNomeSetor(body.inspector_label ?? body.rotuloResponsavel) || 'RESPONSÁVEL PELA INSPEÇÃO';
+  return {
+    name: normalizarNomeSetor(body.name ?? body.nome),
+    reportTitle,
+    inspectorLabel,
+    active: body.active ?? body.ativo ?? true
+  };
+}
+
+api.get('/areas', async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT name, report_title, inspector_label, active
+     FROM areas ORDER BY name`
+  );
+  res.json(rows);
+});
+
+api.post('/areas', exigirSupervisorSetores, async (req, res) => {
+  const setor = setorDoCorpo(req.body || {});
+  if (!setor.name || setor.name.length > 60) {
+    return res.status(400).json({ error: 'Informe o nome do setor (até 60 caracteres).' });
+  }
+  const { rows } = await pool.query(
+    `INSERT INTO areas (name, report_title, inspector_label, active)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (name) DO NOTHING
+     RETURNING name, report_title, inspector_label, active`,
+    [setor.name, setor.reportTitle, setor.inspectorLabel, Boolean(setor.active)]
+  );
+  if (!rows[0]) return res.status(409).json({ error: 'Já existe um setor com este nome.' });
+  res.status(201).json(rows[0]);
+});
+
+// Atualiza o setor. Se o nome mudar, todos os registros passam para o novo nome.
+// Se o novo nome já existir, é preciso enviar merge=true para juntar os dois setores.
+api.put('/areas/:name', exigirSupervisorSetores, async (req, res) => {
+  const nomeAtual = normalizarNomeSetor(req.params.name);
+  const setor = setorDoCorpo(req.body || {});
+  if (!setor.name || setor.name.length > 60) {
+    return res.status(400).json({ error: 'Informe o nome do setor (até 60 caracteres).' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const atual = await client.query('SELECT name FROM areas WHERE name = $1 FOR UPDATE', [nomeAtual]);
+    if (!atual.rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Setor não encontrado.' });
+    }
+
+    if (setor.name === nomeAtual) {
+      const { rows } = await client.query(
+        `UPDATE areas
+         SET report_title = $2, inspector_label = $3, active = $4, updated_at = NOW()
+         WHERE name = $1
+         RETURNING name, report_title, inspector_label, active`,
+        [nomeAtual, setor.reportTitle, setor.inspectorLabel, Boolean(setor.active)]
+      );
+      await client.query('COMMIT');
+      return res.json(rows[0]);
+    }
+
+    const destino = await client.query('SELECT name FROM areas WHERE name = $1 FOR UPDATE', [setor.name]);
+    if (destino.rows[0] && req.body?.merge !== true) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        error: `Já existe o setor ${setor.name}. Confirme para juntar os dois setores.`,
+        code: 'AREA_EXISTS'
+      });
+    }
+
+    if (destino.rows[0]) {
+      await client.query(
+        `UPDATE areas SET report_title = $2, inspector_label = $3, active = $4, updated_at = NOW()
+         WHERE name = $1`,
+        [setor.name, setor.reportTitle, setor.inspectorLabel, Boolean(setor.active)]
+      );
+    } else {
+      await client.query(
+        `INSERT INTO areas (name, report_title, inspector_label, active) VALUES ($1, $2, $3, $4)`,
+        [setor.name, setor.reportTitle, setor.inspectorLabel, Boolean(setor.active)]
+      );
+    }
+    for (const tabela of TABELAS_COM_SETOR) {
+      await client.query(
+        `UPDATE ${tabela} SET area = $1 WHERE UPPER(BTRIM(area)) = $2`,
+        [setor.name, nomeAtual]
+      );
+    }
+    await client.query('DELETE FROM areas WHERE name = $1', [nomeAtual]);
+    const { rows } = await client.query(
+      'SELECT name, report_title, inspector_label, active FROM areas WHERE name = $1',
+      [setor.name]
+    );
+    await client.query('COMMIT');
+    res.json(rows[0]);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+});
+
+api.delete('/areas/:name', exigirSupervisorSetores, async (req, res) => {
+  const nome = normalizarNomeSetor(req.params.name);
+  const { rows } = await pool.query(
+    `SELECT
+       (SELECT COUNT(*) FROM checklists WHERE UPPER(BTRIM(area)) = $1)::integer AS checklists,
+       (SELECT COUNT(*) FROM app_users WHERE UPPER(BTRIM(area)) = $1)::integer AS usuarios,
+       (SELECT COUNT(*) FROM area_managers WHERE UPPER(BTRIM(area)) = $1)::integer AS gestores`,
+    [nome]
+  );
+  const uso = rows[0];
+  if (uso.checklists || uso.usuarios || uso.gestores) {
+    return res.status(409).json({
+      error: `O setor está em uso (${uso.checklists} checklist(s), ${uso.usuarios} usuário(s), ` +
+        `${uso.gestores} gestor(es)). Inative-o ou mova esses cadastros antes de excluir.`
+    });
+  }
+  const { rowCount } = await pool.query('DELETE FROM areas WHERE name = $1', [nome]);
+  if (!rowCount) return res.status(404).json({ error: 'Setor não encontrado.' });
+  res.status(204).end();
+});
+
 api.get('/checklists', permitir(
   'RESPONDER_CHECKLIST', 'CADASTRAR_CHECKLIST', 'DASHBOARD_METAS', 'EDITAR_CHECKLIST', 'EXCLUIR_CHECKLIST'
 ), async (req, res) => {
@@ -192,13 +344,14 @@ api.get('/checklists', permitir(
 api.post('/checklists', permitir('CADASTRAR_CHECKLIST'), async (req, res) => {
   const body = req.body || {};
   const code = body.code ?? body.codigo;
-  const area = body.sector ?? body.setor;
+  const area = await resolverSetor(body.sector ?? body.setor);
   const description = body.description ?? body.descricao;
   const revision = body.revision ?? body.revisao;
   const items = body.items ?? body.itens;
-  if (!code || !description || !revision || !area || !Array.isArray(items)) {
+  if (!code || !description || !revision || !Array.isArray(items)) {
     return res.status(400).json({ error: 'Dados do checklist incompletos ou inválidos.' });
   }
+  if (!area) return res.status(400).json({ error: ERRO_SETOR });
   if (req.user.access_level !== 'SUPERVISOR' && !areasIguais(area, req.user.area)) {
     return res.status(403).json({ error: 'Sem permissão para cadastrar checklists em outra área.' });
   }
@@ -216,13 +369,14 @@ api.post('/checklists', permitir('CADASTRAR_CHECKLIST'), async (req, res) => {
 
 api.put('/checklists/:code', permitir('EDITAR_CHECKLIST'), async (req, res) => {
   const body = req.body || {};
-  const area = body.sector ?? body.setor;
+  const area = await resolverSetor(body.sector ?? body.setor, { exigirAtivo: false });
   const description = body.description ?? body.descricao;
   const revision = body.revision ?? body.revisao;
   const items = body.items ?? body.itens;
-  if (!req.params.code || !description || !revision || !area || !Array.isArray(items)) {
+  if (!req.params.code || !description || !revision || !Array.isArray(items)) {
     return res.status(400).json({ error: 'Dados do checklist incompletos ou inválidos.' });
   }
+  if (!area) return res.status(400).json({ error: ERRO_SETOR });
   if (req.user.access_level !== 'SUPERVISOR' && !areasIguais(area, req.user.area)) {
     return res.status(403).json({ error: 'Sem permissão para alterar checklists de outra área.' });
   }
@@ -254,12 +408,15 @@ api.get('/inspections', permitir('RESPONDER_CHECKLIST', 'DASHBOARD_METAS'), asyn
   const values = [];
   const where = req.user.access_level === 'SUPERVISOR'
     ? ''
-    : (values.push(req.user.area), 'WHERE UPPER(BTRIM(area)) = UPPER(BTRIM($1))');
+    : (values.push(req.user.area), 'WHERE UPPER(BTRIM(inspections.area)) = UPPER(BTRIM($1))');
   const { rows } = await pool.query(
-    `SELECT id, checklist_code, checklist_description AS description,
-            checklist_revision AS revision, executed_at,
-            responsible_name AS inspector, responses AS answers
-     FROM inspections ${where} ORDER BY executed_at DESC`,
+    `SELECT inspections.id, inspections.checklist_code, inspections.checklist_description AS description,
+            inspections.checklist_revision AS revision, inspections.executed_at, inspections.area,
+            inspections.responsible_name AS inspector, users.login AS inspector_login,
+            inspections.responses AS answers
+     FROM inspections
+     LEFT JOIN app_users users ON users.id = inspections.responsible_user_id
+     ${where} ORDER BY inspections.executed_at DESC`,
     values
   );
   res.json(rows);
@@ -307,17 +464,19 @@ api.post('/users', permitir('GERENCIAR_USUARIOS'), exigirSupervisor, async (req,
   const body = req.body || {};
   const login = String(body.login || '').trim().toUpperCase();
   const name = String(body.name ?? body.nome ?? '').trim();
-  const area = String(body.area ?? body.setor ?? '').trim();
+  const areaInformada = String(body.area ?? body.setor ?? '').trim();
   const signatureProfile = body.signature_profile ?? body.perfil;
   const accessLevel = body.access_level ?? body.accessLevel ?? 'OPERADOR';
   const permissions = body.screen_permissions ?? body.permissions ?? [];
   const password = body.password;
 
-  if (!login || !name || !area || !['TITULAR', 'AUXILIAR'].includes(signatureProfile) ||
+  if (!login || !name || !areaInformada || !['TITULAR', 'AUXILIAR'].includes(signatureProfile) ||
       !['OPERADOR', 'SUPERVISOR'].includes(accessLevel) || typeof password !== 'string' ||
       password.length < 12 || !validarPermissoes(permissions)) {
     return res.status(400).json({ error: 'Dados inválidos. A senha deve ter ao menos 12 caracteres e as permissões devem ser válidas.' });
   }
+  const area = await resolverSetor(areaInformada);
+  if (!area) return res.status(400).json({ error: ERRO_SETOR });
 
   const passwordHash = await hashPassword(password);
   const { rows } = await pool.query(
@@ -339,7 +498,7 @@ api.put('/users/:id', permitir('EDITAR_USUARIO'), exigirSupervisor, async (req, 
   const body = req.body || {};
   let login = String(body.login || '').trim().toUpperCase();
   const name = String(body.name ?? body.nome ?? '').trim();
-  const area = String(body.area ?? body.setor ?? '').trim();
+  const areaInformada = String(body.area ?? body.setor ?? '').trim();
   const signatureProfile = body.signature_profile ?? body.perfil;
   let accessLevel = body.access_level ?? body.accessLevel;
   let permissions = body.screen_permissions ?? body.permissions;
@@ -347,11 +506,13 @@ api.put('/users/:id', permitir('EDITAR_USUARIO'), exigirSupervisor, async (req, 
   let canSign = Boolean(body.can_sign ?? body.podeAssinar);
   const password = body.password || null;
 
-  if (!login || !name || !area || !['TITULAR', 'AUXILIAR'].includes(signatureProfile) ||
+  if (!login || !name || !areaInformada || !['TITULAR', 'AUXILIAR'].includes(signatureProfile) ||
       !['OPERADOR', 'SUPERVISOR'].includes(accessLevel) || !validarPermissoes(permissions) ||
       (password !== null && (typeof password !== 'string' || password.length < 12))) {
     return res.status(400).json({ error: 'Dados inválidos. Se informada, a senha deve ter ao menos 12 caracteres.' });
   }
+  const area = await resolverSetor(areaInformada, { exigirAtivo: false });
+  if (!area) return res.status(400).json({ error: ERRO_SETOR });
 
   const targetResult = await pool.query(
     'SELECT id, login, access_level, active FROM app_users WHERE id = $1',
@@ -448,7 +609,9 @@ api.post('/managers', permitir('GESTORES_AREA'), async (req, res) => {
   if (!name || !body.area || !body.email || !body.whatsapp) {
     return res.status(400).json({ error: 'Dados do gestor incompletos ou inválidos.' });
   }
-  if (req.user.access_level !== 'SUPERVISOR' && !areasIguais(body.area, req.user.area)) {
+  const area = await resolverSetor(body.area);
+  if (!area) return res.status(400).json({ error: ERRO_SETOR });
+  if (req.user.access_level !== 'SUPERVISOR' && !areasIguais(area, req.user.area)) {
     return res.status(403).json({ error: 'Sem permissão para alterar gestores de outra área.' });
   }
   const { rows } = await pool.query(
@@ -456,7 +619,7 @@ api.post('/managers', permitir('GESTORES_AREA'), async (req, res) => {
      VALUES ($1, $2, $3, $4, $5, $6)
      ON CONFLICT (id) DO NOTHING
      RETURNING id, name, area, email, whatsapp, active`,
-    [id, name, body.area, body.email, body.whatsapp, body.active ?? body.ativo ?? true]
+    [id, name, area, body.email, body.whatsapp, body.active ?? body.ativo ?? true]
   );
   if (!rows[0]) return res.status(409).json({ error: 'Já existe um gestor com este identificador.' });
   res.status(201).json(rows[0]);
@@ -468,7 +631,9 @@ api.put('/managers/:id', permitir('EDITAR_GESTOR'), async (req, res) => {
   if (!req.params.id || !name || !body.area || !body.email || !body.whatsapp) {
     return res.status(400).json({ error: 'Dados do gestor incompletos ou inválidos.' });
   }
-  if (req.user.access_level !== 'SUPERVISOR' && !areasIguais(body.area, req.user.area)) {
+  const area = await resolverSetor(body.area, { exigirAtivo: false });
+  if (!area) return res.status(400).json({ error: ERRO_SETOR });
+  if (req.user.access_level !== 'SUPERVISOR' && !areasIguais(area, req.user.area)) {
     return res.status(403).json({ error: 'Sem permissão para alterar gestores de outra área.' });
   }
   const { rows } = await pool.query(
@@ -476,7 +641,7 @@ api.put('/managers/:id', permitir('EDITAR_GESTOR'), async (req, res) => {
      SET name = $2, area = $3, email = $4, whatsapp = $5, active = $6, updated_at = NOW()
      WHERE id = $1 AND ($7 = 'SUPERVISOR' OR UPPER(BTRIM(area)) = UPPER(BTRIM($8)))
      RETURNING id, name, area, email, whatsapp, active`,
-    [req.params.id, name, body.area, body.email, body.whatsapp,
+    [req.params.id, name, area, body.email, body.whatsapp,
       body.active ?? body.ativo ?? true, req.user.access_level, req.user.area]
   );
   if (!rows[0]) return res.status(404).json({ error: 'Gestor não encontrado para esta área.' });

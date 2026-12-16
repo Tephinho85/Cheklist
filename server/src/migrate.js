@@ -11,12 +11,33 @@ try {
   await pool.query(schema);
   await migrarPermissoesDeCadastro();
   await criarAdministradorInicial();
+  await cadastrarSetoresExistentes();
   console.log('Esquema PostgreSQL aplicado com sucesso.');
 } catch (error) {
   console.error('Falha na migração PostgreSQL:', error.message);
   process.exitCode = 1;
 } finally {
   await closePool();
+}
+
+// Cria no cadastro de setores todas as áreas que já estão em uso. O SESMT mantém
+// o título e o rótulo que o PDF sempre usou; os demais setores recebem os genéricos.
+async function cadastrarSetoresExistentes() {
+  await pool.query(
+    `INSERT INTO areas (name, report_title, inspector_label)
+     SELECT nome,
+            CASE WHEN nome = 'SESMT' THEN 'CHECK LIST DE SEGURANÇA' ELSE 'CHECKLIST DE INSPEÇÃO' END,
+            CASE WHEN nome = 'SESMT' THEN 'RESPONSÁVEL PREENCHIMENTO SESMT' ELSE 'RESPONSÁVEL PELA INSPEÇÃO' END
+     FROM (
+       SELECT UPPER(BTRIM(area)) AS nome FROM checklists
+       UNION SELECT UPPER(BTRIM(area)) FROM app_users
+       UNION SELECT UPPER(BTRIM(area)) FROM area_managers
+       UNION SELECT UPPER(BTRIM(area)) FROM inspections
+       UNION SELECT UPPER(BTRIM(area)) FROM service_orders
+     ) usados
+     WHERE nome <> ''
+     ON CONFLICT (name) DO NOTHING`
+  );
 }
 
 async function migrarPermissoesDeCadastro() {

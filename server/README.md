@@ -36,6 +36,10 @@ O arquivo custom-format vai para `server/backups/` (ignorado pelo Git). Armazene
 
 As permissões de edição e exclusão são independentes para checklists, gestores, usuários e OS (`EDITAR_*` / `EXCLUIR_*`), além das permissões de acesso às telas. Na migração, permissões antigas de cadastro são convertidas para as operações equivalentes já existentes, preservando o acesso anterior. Somente supervisores podem administrar usuários. Após atualizar a API, execute `npm run migrate`; as permissões podem então ser ajustadas por usuário na tela **Gerenciar Usuários**. O Dashboard permanece somente para visualização.
 
+### Setores
+
+Os setores (Segurança do Trabalho, Manutenção, Oficina, Obras...) ficam na tabela `areas` e são administrados por supervisores na tela **Setores** (`GET/POST/PUT/DELETE /api/areas`). Checklists, usuários e gestores só podem ser gravados com um setor cadastrado. Cada setor define o título do PDF e o rótulo de quem preenche. Ao atualizar a API, execute `npm run migrate`: a migração cadastra automaticamente todos os setores já usados no banco (o `SESMT` mantém o título "CHECK LIST DE SEGURANÇA" e o rótulo "RESPONSÁVEL PREENCHIMENTO SESMT"). Para juntar setores duplicados (ex.: `MANUTENCAO` e `MANUTENÇÃO`), edite um deles e renomeie para o nome do outro; o app pede confirmação e move checklists, usuários, gestores, inspeções e OS.
+
 As rotas mutáveis geram eventos em `audit_events`; login tem limite de cinco tentativas a cada 15 minutos por processo.
 
 ### Publicação na internet (Render)

@@ -16,7 +16,7 @@
     <!-- Barra de Progresso -->
     <div class="progress-bar-container">
       <div class="progress-info">
-        <span>Progresso da Auditoria</span>
+        <span>Progresso da Inspeção</span>
         <span>{{ obterProgresso() | percent:'1.0-0' }}</span>
       </div>
       <ion-progress-bar [value]="obterProgresso()" color="success"></ion-progress-bar>
@@ -77,7 +77,7 @@
         <!-- Cabeçalho de Secção -->
         <div *ngIf="!item.tipoResposta" class="section-header">
           <h2>{{ item.item }} - {{ item.descricao }}</h2>
-          <span class="section-subtitle">Secção de Auditoria</span>
+          <span class="section-subtitle">Seção</span>
         </div>
 
         <!-- Card de Pergunta -->
@@ -152,18 +152,18 @@
       </div>
 
       <div class="question-container inspection-extra-field">
-        <p class="question-text"><strong>9.</strong> OUTRAS OBSERVAÇÕES IMPORTANTES DA RONDA</p>
+        <p class="question-text">OBSERVAÇÕES GERAIS</p>
         <ion-textarea
           appUppercase
           formControlName="observacoesRonda"
           rows="4"
           autoGrow="true"
-          placeholder="Digite aqui outras observações importantes da ronda...">
+          placeholder="Digite aqui outras observações importantes da inspeção...">
         </ion-textarea>
       </div>
 
       <div class="question-container inspection-extra-field">
-        <p class="question-text"><strong>10.</strong> TEVE ALGUMA O.S. ABERTA? SE SIM, INFORMAR O ITEM E O NÚMERO DA OS ABAIXO</p>
+        <p class="question-text">ORDENS DE SERVIÇO ABERTAS NESTA INSPEÇÃO</p>
         <ion-textarea
           formControlName="ordensServico"
           rows="3"

@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
   AlertController, IonBadge, IonButton, IonButtons, IonCheckbox, IonContent, IonHeader, IonIcon,
-  IonInput, IonItem, IonLabel, IonList, IonMenuButton, IonModal, IonSelect, IonSelectOption,
+  IonInput, IonItem, IonLabel, IonList, IonMenuButton, IonModal, IonNote, IonSelect, IonSelectOption,
   IonTitle, IonToggle, IonToolbar, ToastController
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
@@ -11,6 +11,7 @@ import { addOutline, createOutline, powerOutline, personOutline, trashOutline } 
 import { UppercaseInputDirective } from '../../directives/uppercase-input.directive';
 import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
 import { AuthService } from '../../services/auth.service';
+import { SetorService } from '../../services/setor.service';
 import { DadosUsuarioCadastro, UserAdminService, UsuarioCadastro } from '../../services/user-admin.service';
 
 interface PermissaoCadastro {
@@ -27,7 +28,7 @@ interface PermissaoCadastro {
   imports: [
     CommonModule, ReactiveFormsModule, UppercaseInputDirective, IonBadge, IonButton, IonButtons,
     IonCheckbox, IonContent, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList,
-    IonMenuButton, IonModal, IonSelect, IonSelectOption, IonTitle, IonToggle, IonToolbar
+    IonMenuButton, IonModal, IonNote, IonSelect, IonSelectOption, IonTitle, IonToggle, IonToolbar
   ]
 })
 export class UtilizadoresPage implements OnInit {
@@ -60,6 +61,8 @@ export class UtilizadoresPage implements OnInit {
   private readonly alertController = inject(AlertController);
   private readonly authService = inject(AuthService);
   private readonly userService = inject(UserAdminService);
+  private readonly setorService = inject(SetorService);
+  setoresDisponiveis: string[] = [];
 
   constructor() {
     addIcons({ addOutline, createOutline, powerOutline, personOutline, trashOutline });
@@ -87,6 +90,7 @@ export class UtilizadoresPage implements OnInit {
 
   async ngOnInit(): Promise<void> {
     this.initForm();
+    void this.carregarSetores();
     await this.carregarUtilizadores();
   }
 
@@ -102,6 +106,15 @@ export class UtilizadoresPage implements OnInit {
       ativo: [true],
       permissoes: [[] as string[]]
     });
+  }
+
+  async carregarSetores(): Promise<void> {
+    try {
+      await this.setorService.listar();
+    } catch (error: any) {
+      console.error('Erro ao carregar setores:', error);
+      await this.mostrarToast(error.error?.error || 'Não foi possível carregar a lista de setores.', 'warning');
+    }
   }
 
   async carregarUtilizadores(): Promise<void> {
@@ -133,6 +146,7 @@ export class UtilizadoresPage implements OnInit {
       ativo: true,
       permissoes: []
     });
+    this.setoresDisponiveis = this.setorService.opcoesParaSelecao();
     this.isModalOpen = true;
   }
 
@@ -151,6 +165,7 @@ export class UtilizadoresPage implements OnInit {
       ativo: user.ativo,
       permissoes: [...user.permissoes]
     });
+    this.setoresDisponiveis = this.setorService.opcoesParaSelecao(user.setor);
     this.isModalOpen = true;
   }
 

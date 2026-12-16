@@ -76,7 +76,14 @@
             </ion-item>
             <ion-item>
               <ion-label position="stacked">Setor</ion-label>
-              <ion-input appUppercase formControlName="setor" placeholder="Ex.: Produção, Logística, SESMT"></ion-input>
+              <ion-select formControlName="setor" interface="popover" placeholder="Selecione o setor">
+                @for (setor of setoresDisponiveis; track setor) {
+                  <ion-select-option [value]="setor">{{ setor }}</ion-select-option>
+                }
+              </ion-select>
+              @if (setoresDisponiveis.length === 0) {
+                <ion-note color="warning">Nenhum setor ativo. Cadastre os setores na tela Setores.</ion-note>
+              }
             </ion-item>
             <ion-item>
               <ion-label>Perfil de assinatura</ion-label>

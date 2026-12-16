@@ -13,6 +13,18 @@ CREATE TABLE IF NOT EXISTS app_users (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Setores/áreas da empresa (Segurança do Trabalho, Manutenção, Oficina, Obras...).
+-- O nome é a chave usada como texto em checklists, usuários, gestores, inspeções e OS.
+-- report_title e inspector_label personalizam o PDF de cada setor.
+CREATE TABLE IF NOT EXISTS areas (
+  name TEXT PRIMARY KEY CHECK (name = UPPER(BTRIM(name)) AND name <> ''),
+  report_title TEXT NOT NULL DEFAULT 'CHECKLIST DE INSPEÇÃO',
+  inspector_label TEXT NOT NULL DEFAULT 'RESPONSÁVEL PELA INSPEÇÃO',
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS checklists (
   code TEXT PRIMARY KEY,
   revision TEXT NOT NULL,
