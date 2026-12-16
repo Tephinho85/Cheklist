@@ -11,4 +11,6 @@ export interface UserProfile {
   setor: SectorType;      // Setor ao qual pertence
   perfil: UserRole;       // TITULAR (pode assinar) ou AUXILIAR (precisa de validação)
   podeAssinar: boolean;   // Flag definitiva que autoriza ou bloqueia o fechamento autônomo
+  accessLevel?: 'OPERADOR' | 'SUPERVISOR';
+  permissions?: string[];
 }

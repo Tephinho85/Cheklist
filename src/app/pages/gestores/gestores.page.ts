@@ -10,6 +10,7 @@ import { addIcons } from 'ionicons';
 import { addOutline, createOutline, personOutline, trashOutline } from 'ionicons/icons';
 import { GestorArea } from '../../models/checklist.model';
 import { GestorOsStorageService } from '../../services/gestor-os-storage.service';
+import { AuthService } from '../../services/auth.service';
 import { UppercaseInputDirective } from '../../directives/uppercase-input.directive';
 import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
 
@@ -33,10 +34,23 @@ export class GestoresPage implements OnInit {
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly fb = inject(FormBuilder);
   private readonly storage = inject(GestorOsStorageService);
+  private readonly authService = inject(AuthService);
   private readonly toastController = inject(ToastController);
   private readonly alertController = inject(AlertController);
   private carregamentoGestores: Promise<void> | null = null;
   private primeiraEntrada = true;
+
+  get podeCriarGestor(): boolean {
+    return this.authService.temPermissao('GESTORES_AREA');
+  }
+
+  get podeEditarGestor(): boolean {
+    return this.authService.temPermissao('EDITAR_GESTOR');
+  }
+
+  get podeExcluirGestor(): boolean {
+    return this.authService.temPermissao('EXCLUIR_GESTOR');
+  }
 
   gestorForm = this.fb.group({
     nome: ['', Validators.required],
@@ -117,6 +131,7 @@ export class GestoresPage implements OnInit {
   }
 
   async salvarGestor(): Promise<void> {
+    if (this.gestorEmEdicao ? !this.podeEditarGestor : !this.podeCriarGestor) return;
     if (this.gestorForm.invalid) {
       this.gestorForm.markAllAsTouched();
       return;
@@ -135,7 +150,7 @@ export class GestoresPage implements OnInit {
     };
 
     try {
-      await this.storage.salvarGestor(gestor);
+      await this.storage.salvarGestor(gestor, eraEdicao);
       if (!(await this.carregarGestores())) return;
       this.fecharModal();
       await this.mostrarToast(eraEdicao ? 'Gestor atualizado no banco.' : 'Gestor cadastrado no banco.', 'success');
@@ -146,6 +161,7 @@ export class GestoresPage implements OnInit {
   }
 
   async excluirGestor(gestor: GestorArea): Promise<void> {
+    if (!this.podeExcluirGestor) return;
     const alert = await this.alertController.create({
       header: 'Excluir gestor',
       message: `Deseja excluir o cadastro de ${gestor.nome}?`,

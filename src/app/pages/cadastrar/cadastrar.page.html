@@ -17,7 +17,7 @@
           <ion-icon slot="start" name="print-outline"></ion-icon>
           Imprimir
         </ion-button>
-        <ion-button *ngIf="modoEdicao" fill="clear" (click)="limparParaNovoCadastro()" title="Novo Formulário">
+        <ion-button *ngIf="modoEdicao && podeCriarChecklist" fill="clear" (click)="limparParaNovoCadastro()" title="Novo Formulário">
           <ion-icon slot="start" name="add-circle-outline"></ion-icon>
           Novo
         </ion-button>
@@ -41,6 +41,7 @@
         type="text" 
         placeholder="Ex: 000002" 
         appUppercase
+        [disabled]="modoEdicao"
         formControlName="codigo">
       </ion-input>
     </div>
@@ -166,6 +167,7 @@
       expand="block" 
       type="submit" 
       [color]="modoEdicao ? 'warning' : 'primary'" 
+      [disabled]="modoEdicao ? !podeEditarChecklist : !podeCriarChecklist"
       class="btn-save-finish">
       <ion-icon slot="start" name="save-outline"></ion-icon>
       {{ modoEdicao ? 'SALVAR ALTERAÇÕES NO CHECKLIST' : 'SALVAR NOVO CHECKLIST' }}
@@ -195,11 +197,19 @@
     </ion-header>
     <ion-content>
       <ion-list *ngIf="checklistsFiltrados.length > 0">
-        <ion-item *ngFor="let cl of checklistsFiltrados" button (click)="selecionarChecklistParaEdicao(cl)">
+        <ion-item *ngFor="let cl of checklistsFiltrados">
           <ion-label>
             <h2><strong>[{{ cl.codigo }}]</strong> - {{ cl.descricao }}</h2>
             <p>Área: {{ cl.setor }} · Revisão: {{ cl.revisao }} · Meta: {{ cl.metaInspecoesMensais || 0 }}/mês</p>
           </ion-label>
+          <ion-buttons slot="end">
+            <ion-button *ngIf="podeEditarChecklist" [attr.aria-label]="'Editar checklist ' + cl.codigo" (click)="selecionarChecklistParaEdicao(cl)">
+              <ion-icon slot="icon-only" name="create-outline"></ion-icon>
+            </ion-button>
+            <ion-button *ngIf="podeExcluirChecklist" color="danger" [attr.aria-label]="'Excluir checklist ' + cl.codigo" (click)="excluirChecklist(cl)">
+              <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+            </ion-button>
+          </ion-buttons>
         </ion-item>
       </ion-list>
       <div *ngIf="checklistsFiltrados.length === 0" class="ion-text-center ion-padding">

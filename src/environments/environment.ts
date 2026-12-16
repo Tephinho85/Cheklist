@@ -6,8 +6,7 @@ export const environment = {
   production: false,
   apiBaseUrl: 'http://localhost:3000/api',
   supabaseUrl: 'https://ihbozufbykltdaswepqm.supabase.co',
-  supabasePublishableKey: 'sb_publishable_ENCgl0NHX2ykUEAG4cmPtg_tmjcnJjz',
-  osNotificationEndpoint: ''
+  supabasePublishableKey: 'sb_publishable_ENCgl0NHX2ykUEAG4cmPtg_tmjcnJjz'
 };
 
 /*

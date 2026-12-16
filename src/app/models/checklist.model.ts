@@ -25,6 +25,8 @@ export interface RespostaInspecao {
   pergunta: string;
   resposta: any;
   observacao: string | null;
+  observacoesRonda?: string;
+  ordensServico?: string;
 }
 
 export interface HistoricoInspecao {
@@ -34,6 +36,8 @@ export interface HistoricoInspecao {
   revisao?: string;
   dataExecucao: string;
   responsavel?: string;
+  observacoesRonda?: string;
+  ordensServico?: string;
   respostas: RespostaInspecao[];
 }
 
