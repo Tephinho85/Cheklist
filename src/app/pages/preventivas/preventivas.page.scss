@@ -1,0 +1,60 @@
+.contadores {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+
+  div {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px 4px;
+    border: 1px solid var(--ion-color-light-shade, #d7d8da);
+    border-radius: 8px;
+  }
+
+  strong {
+    font-size: 1.5rem;
+  }
+
+  span {
+    font-size: 0.8rem;
+    color: var(--ion-color-medium-shade, #808289);
+  }
+}
+
+.dica {
+  font-size: 0.8rem;
+  color: var(--ion-color-medium-shade, #808289);
+}
+
+.vazio {
+  text-align: center;
+  margin-top: 24px;
+  color: var(--ion-color-medium-shade, #808289);
+}
+
+.bloco {
+  display: block;
+  margin: 8px 0;
+}
+
+.tarefas {
+  white-space: pre-line;
+}
+
+.marcas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 4px;
+}
+
+.linha-numeros {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.salvar {
+  margin-top: 16px;
+}

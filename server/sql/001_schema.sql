@@ -211,3 +211,35 @@ ALTER TABLE checklists ADD COLUMN IF NOT EXISTS require_signature BOOLEAN NOT NU
 ALTER TABLE inspections ADD COLUMN IF NOT EXISTS signature_png TEXT;
 ALTER TABLE inspections ADD COLUMN IF NOT EXISTS signed_at TIMESTAMPTZ;
 ALTER TABLE inspections ADD COLUMN IF NOT EXISTS recorded_offline BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Fase 5: manutenção preventiva e indicadores (MTBF/MTTR).
+CREATE TABLE IF NOT EXISTS maintenance_plans (
+  id TEXT PRIMARY KEY,
+  asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  title TEXT NOT NULL CHECK (BTRIM(title) <> ''),
+  tasks TEXT NOT NULL DEFAULT '',
+  interval_days INTEGER NOT NULL CHECK (interval_days BETWEEN 1 AND 3650),
+  lead_days INTEGER NOT NULL DEFAULT 7 CHECK (lead_days BETWEEN 0 AND 365),
+  next_due DATE NOT NULL,
+  last_done_at DATE,
+  manager_id TEXT REFERENCES area_managers(id) ON DELETE SET NULL,
+  criticality TEXT CHECK (criticality IN ('BAIXA', 'MEDIA', 'ALTA', 'CRITICA')),
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  generation_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS maintenance_plans_asset_idx ON maintenance_plans (asset_id);
+CREATE INDEX IF NOT EXISTS maintenance_plans_due_idx ON maintenance_plans (next_due) WHERE active;
+
+ALTER TABLE service_orders DROP CONSTRAINT IF EXISTS service_orders_origin_check;
+ALTER TABLE service_orders ADD CONSTRAINT service_orders_origin_check
+  CHECK (origin IN ('CHECKLIST', 'AVULSA', 'PREVENTIVA'));
+ALTER TABLE service_orders ADD COLUMN IF NOT EXISTS asset_id TEXT REFERENCES assets(id) ON DELETE SET NULL;
+ALTER TABLE service_orders ADD COLUMN IF NOT EXISTS plan_id TEXT REFERENCES maintenance_plans(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS service_orders_asset_idx ON service_orders (asset_id);
+CREATE INDEX IF NOT EXISTS service_orders_opened_idx ON service_orders (opened_at);
+-- No máximo uma OS preventiva em aberto por plano (o gerador pode rodar em paralelo).
+CREATE UNIQUE INDEX IF NOT EXISTS service_orders_plano_aberto_idx
+  ON service_orders (plan_id) WHERE plan_id IS NOT NULL AND status <> 'CONCLUIDA';

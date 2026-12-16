@@ -71,6 +71,23 @@ Após atualizar, execute `npm run migrate` (as colunas novas são criadas com `A
 
 Após atualizar, execute `npm run migrate` (colunas `checklists.require_signature`, `inspections.signature_png`, `signed_at` e `recorded_offline`).
 
+### Manutenção preventiva e indicadores (MTBF/MTTR)
+
+- **Planos preventivos** (tela **Manutenção Preventiva**): equipamento, título, tarefas, intervalo em dias, antecedência, próxima data, gestor e criticidade. Tabela `maintenance_plans`.
+- **OS automática**: quando faltam os dias de antecedência para o vencimento, a API abre uma OS de origem `PREVENTIVA` (prazo = vencimento) e envia o e-mail ao gestor. Roda 15 s após o servidor subir, a cada hora e pelo botão **Gerar OS** (`POST /api/maintenance-plans/generate`). Há no máximo uma OS preventiva aberta por plano (índice único). Sem gestor ativo no setor, o plano mostra o aviso e nenhuma OS é aberta.
+- **Próximo vencimento**: ao concluir a OS preventiva, `last_done_at` recebe a data de conclusão e `next_due` passa a ser essa data + intervalo.
+- **OS ligada ao equipamento**: a OS aberta no pré-uso e a OS avulsa (campo **Equipamento**, opcional) gravam `service_orders.asset_id`. É isso que alimenta os indicadores por equipamento.
+- **Indicadores** (tela **Indicadores de Manutenção**, `GET /api/maintenance-indicators?period=AAAA-MM&months=1|3|6|12&area=`):
+  - **Falha** = OS corretiva (checklist ou avulsa) aberta para o equipamento no período.
+  - **MTTR** = média de horas entre abertura e conclusão das corretivas concluídas no período.
+  - **Disponibilidade** = parte do período em que o equipamento não esteve bloqueado (eventos de bloqueio/liberação).
+  - **MTBF** = horas disponíveis ÷ falhas.
+  - Também: OS abertas/concluídas, % concluídas no prazo, em aberto e atrasadas, backlog por criticidade, cumprimento das preventivas, tendência de 6 meses, ranking por equipamento e resumo por setor.
+- **Permissões novas**: `PREVENTIVA` (cadastrar planos e gerar OS), `EDITAR_PREVENTIVA`, `EXCLUIR_PREVENTIVA` e `INDICADORES_MANUTENCAO`. O `npm run migrate` concede todas ao ADMIN.
+- Na hospedagem gratuita do Render o servidor "dorme" sem acesso; a geração horária só roda com ele acordado. Ao acordar, a verificação roda em 15 s, então nenhuma OS se perde, só pode atrasar.
+
+Após atualizar, execute `npm run migrate` (tabela `maintenance_plans`, colunas `service_orders.asset_id`/`plan_id` e a origem `PREVENTIVA`).
+
 As rotas mutáveis geram eventos em `audit_events`; login tem limite de cinco tentativas a cada 15 minutos por processo.
 
 ### Publicação na internet (Render)

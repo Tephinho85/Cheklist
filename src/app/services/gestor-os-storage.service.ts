@@ -70,7 +70,10 @@ export class GestorOsStorageService {
       return rows.map(item => ({
         id: item.id,
         numero: item.number,
-        origem: item.origin === 'AVULSA' ? 'AVULSA' : 'CHECKLIST',
+        origem: item.origin === 'AVULSA' || item.origin === 'PREVENTIVA' ? item.origin : 'CHECKLIST',
+        equipamentoId: item.asset_id || null,
+        equipamentoTag: item.asset_tag || '',
+        planoId: item.plan_id || null,
         criticidade: item.criticality || null,
         local: item.location || '',
         inspecaoId: item.inspection_id,

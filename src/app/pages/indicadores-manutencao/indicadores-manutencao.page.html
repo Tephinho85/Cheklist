@@ -1,0 +1,264 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-menu-button></ion-menu-button>
+    </ion-buttons>
+    <ion-title>Indicadores de manutenção</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <div class="viz-root">
+    <!-- Filtros: uma linha acima de tudo -->
+    <section class="filtros">
+      <div class="periodo">
+        <ion-button fill="clear" color="medium" size="small" [disabled]="carregando" (click)="alterarMes(-1)" aria-label="Mês anterior">
+          <ion-icon slot="icon-only" name="chevron-back-outline"></ion-icon>
+        </ion-button>
+        <strong>{{ rotuloPeriodo }}</strong>
+        <ion-button fill="clear" color="medium" size="small" [disabled]="carregando" (click)="alterarMes(1)" aria-label="Próximo mês">
+          <ion-icon slot="icon-only" name="chevron-forward-outline"></ion-icon>
+        </ion-button>
+      </div>
+      <ion-segment [value]="'' + meses" (ionChange)="mudarJanela($event)" class="janela">
+        <ion-segment-button value="1"><ion-label>Mês</ion-label></ion-segment-button>
+        <ion-segment-button value="3"><ion-label>3 meses</ion-label></ion-segment-button>
+        <ion-segment-button value="6"><ion-label>6 meses</ion-label></ion-segment-button>
+        <ion-segment-button value="12"><ion-label>12 meses</ion-label></ion-segment-button>
+      </ion-segment>
+      <ion-item lines="none" class="setor">
+        <ion-select label="Setor" label-placement="stacked" interface="popover" [value]="setor" (ionChange)="mudarSetor($event)">
+          <ion-select-option value="">Todos os meus setores</ion-select-option>
+          @for (nome of setores; track nome) {
+            <ion-select-option [value]="nome">{{ nome }}</ion-select-option>
+          }
+        </ion-select>
+      </ion-item>
+    </section>
+
+    @if (erro) {
+      <p class="aviso-erro">⚠️ {{ erro }}</p>
+    }
+    @if (carregando) {
+      <p class="carregando">Carregando indicadores...</p>
+    }
+
+    @if (dados; as d) {
+      <!-- OS do período -->
+      <h2 class="secao">Ordens de serviço</h2>
+      <section class="metricas">
+        <article class="metrica">
+          <span>Abertas</span>
+          <strong>{{ d.resumo.abertas }}</strong>
+          <small>{{ d.resumo.abertasCorretivas }} corretivas · {{ d.resumo.abertasPreventivas }} preventivas</small>
+        </article>
+        <article class="metrica">
+          <span>Concluídas</span>
+          <strong>{{ d.resumo.concluidas }}</strong>
+          <small>{{ percentual(d.resumo.percentualNoPrazo) }} dentro do prazo</small>
+        </article>
+        <article class="metrica">
+          <span>Em aberto hoje</span>
+          <strong>{{ d.resumo.emAberto }}</strong>
+          <small [class.alerta]="d.resumo.atrasadas > 0">
+            {{ d.resumo.atrasadas > 0 ? '⛔ ' + d.resumo.atrasadas + ' atrasada(s)' : '✅ nenhuma atrasada' }}
+          </small>
+        </article>
+        <article class="metrica">
+          <span>Preventivas no prazo</span>
+          <strong>{{ percentual(d.resumo.cumprimentoPreventivas) }}</strong>
+          <small>{{ d.resumo.preventivasEmDia }} de {{ d.resumo.preventivasPrevistas }} vencidas no período</small>
+        </article>
+      </section>
+
+      <!-- Equipamentos -->
+      <h2 class="secao">Equipamentos</h2>
+      <section class="metricas">
+        <article class="metrica">
+          <span>MTTR</span>
+          <strong>{{ horas(d.resumo.mttrHoras) }}</strong>
+          <small>Tempo médio da abertura à conclusão da corretiva</small>
+        </article>
+        <article class="metrica">
+          <span>MTBF</span>
+          <strong>{{ horas(d.resumo.mtbfHoras) }}</strong>
+          <small>{{ d.resumo.falhas }} falha(s) · tempo médio entre falhas</small>
+        </article>
+        <article class="metrica">
+          <span>Disponibilidade</span>
+          <strong>{{ disponibilidade(d.resumo.disponibilidade) }}</strong>
+          <small>Tempo fora de bloqueio, média de {{ d.resumo.equipamentos }} equipamento(s)</small>
+        </article>
+        <article class="metrica">
+          <span>Bloqueados agora</span>
+          <strong>{{ d.resumo.equipamentosBloqueados }}</strong>
+          <small>{{ d.resumo.equipamentosBloqueados ? '⛔ aguardando liberação' : '✅ todos liberados' }}</small>
+        </article>
+      </section>
+
+      <div class="graficos">
+        <!-- Abertas x concluídas: 6 meses até o mês escolhido -->
+        <section class="painel">
+          <header class="painel-topo">
+            <h3>OS abertas e concluídas · 6 meses</h3>
+            <ion-button fill="clear" size="small" (click)="verTabelaMensal = !verTabelaMensal">
+              {{ verTabelaMensal ? 'Ver gráfico' : 'Ver tabela' }}
+            </ion-button>
+          </header>
+          <div class="legenda" aria-hidden="true">
+            <span><i class="amostra serie-1"></i>Abertas</span>
+            <span><i class="amostra serie-2"></i>Concluídas</span>
+          </div>
+
+          @if (!verTabelaMensal) {
+            <div class="dica-grafico" aria-live="polite">
+              @if (mesEmDestaque; as mes) {
+                <strong>{{ mes.rotulo }}</strong>: {{ mes.abertas }} aberta(s) · {{ mes.concluidas }} concluída(s)
+                · MTTR {{ horas(mes.mttrHoras) }}
+              } @else {
+                Toque ou passe o mouse sobre um mês para ver os números.
+              }
+            </div>
+            <div class="grafico-barras" role="img"
+              [attr.aria-label]="'OS abertas e concluídas por mês nos últimos 6 meses. Use Ver tabela para os números.'">
+              <div class="grade">
+                @for (valor of linhasDeGrade; track $index) {
+                  <div class="linha-grade" [style.bottom]="altura(valor)"><span>{{ valor }}</span></div>
+                }
+              </div>
+              @for (mes of mesesGrafico; track mes.rotulo) {
+                <button type="button" class="grupo" [class.ativo]="mesEmDestaque === mes"
+                  (mouseenter)="destacar(mes)" (mouseleave)="destacar(null)" (focus)="destacar(mes)" (blur)="destacar(null)"
+                  (click)="destacar(mes)" [attr.aria-label]="mes.rotulo + ': ' + mes.abertas + ' abertas, ' + mes.concluidas + ' concluídas'">
+                  <span class="barras">
+                    <span class="barra serie-1" [style.height]="altura(mes.abertas)"></span>
+                    <span class="barra serie-2" [style.height]="altura(mes.concluidas)"></span>
+                  </span>
+                  <span class="rotulo-mes">{{ mes.rotulo }}</span>
+                </button>
+              }
+            </div>
+          } @else {
+            <table class="tabela">
+              <thead><tr><th>Mês</th><th>Abertas</th><th>Concluídas</th><th>MTTR</th></tr></thead>
+              <tbody>
+                @for (mes of mesesGrafico; track mes.rotulo) {
+                  <tr><td>{{ mes.rotulo }}</td><td>{{ mes.abertas }}</td><td>{{ mes.concluidas }}</td><td>{{ horas(mes.mttrHoras) }}</td></tr>
+                }
+              </tbody>
+            </table>
+          }
+        </section>
+
+        <!-- Backlog em aberto por criticidade: uma série, barras horizontais com o número ao lado -->
+        <section class="painel">
+          <header class="painel-topo"><h3>OS em aberto por criticidade</h3></header>
+          <div class="backlog">
+            @for (criticidade of criticidades; track criticidade.chave) {
+              <div class="backlog-linha">
+                <span class="backlog-rotulo">{{ criticidade.rotulo }}</span>
+                <span class="backlog-trilho">
+                  @if (backlog(criticidade.chave) > 0) {
+                    <span class="backlog-barra" [style.width]="larguraBacklog(criticidade.chave)"></span>
+                  }
+                </span>
+                <span class="backlog-valor">{{ backlog(criticidade.chave) }}</span>
+              </div>
+            }
+          </div>
+        </section>
+      </div>
+
+      <!-- Preventivas que pedem atenção -->
+      <section class="painel">
+        <header class="painel-topo">
+          <h3>Preventivas que pedem atenção</h3>
+          <span class="sub">{{ d.preventivas.total }} plano(s) ativo(s)</span>
+        </header>
+        @if (!d.preventivas.vencidas.length && !d.preventivas.proximas.length) {
+          <p class="vazio">✅ Nenhum plano vencido ou na antecedência.</p>
+        } @else {
+          <table class="tabela">
+            <thead><tr><th>Situação</th><th>Equipamento</th><th>Plano</th><th>Vencimento</th><th>OS</th></tr></thead>
+            <tbody>
+              @for (plano of d.preventivas.vencidas.concat(d.preventivas.proximas); track plano.id) {
+                <tr>
+                  <td><ion-badge [color]="plano.situacao === 'VENCIDO' ? 'danger' : 'warning'">{{ rotuloPlano(plano) }}</ion-badge></td>
+                  <td><strong>{{ plano.equipamentoTag }}</strong> · {{ plano.setor }}</td>
+                  <td>{{ plano.titulo }}</td>
+                  <td>{{ formatarData(plano.proximaData) }}</td>
+                  <td>{{ plano.osAberta?.numero || 'sem OS' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </section>
+
+      <!-- Ranking por equipamento: menor disponibilidade primeiro -->
+      <section class="painel">
+        <header class="painel-topo">
+          <h3>Por equipamento</h3>
+          <span class="sub">menor disponibilidade primeiro</span>
+        </header>
+        @if (!d.porEquipamento.length) {
+          <p class="vazio">Nenhum equipamento ativo neste filtro.</p>
+        } @else {
+          <div class="rolagem">
+            <table class="tabela">
+              <thead>
+                <tr><th>TAG</th><th>Setor</th><th>Falhas</th><th>MTTR</th><th>MTBF</th><th>Disponibilidade</th><th>Situação</th></tr>
+              </thead>
+              <tbody>
+                @for (item of d.porEquipamento; track item.id) {
+                  <tr>
+                    <td><strong>{{ item.tag }}</strong><br><small>{{ item.descricao }}</small></td>
+                    <td>{{ item.area }}</td>
+                    <td class="num">{{ item.falhas }}</td>
+                    <td class="num">{{ horas(item.mttrHoras) }}</td>
+                    <td class="num">{{ item.falhas ? horas(item.mtbfHoras) : 'sem falhas' }}</td>
+                    <td class="num">{{ disponibilidade(item.disponibilidade) }}</td>
+                    <td><ion-badge [color]="rotuloDisponibilidade(item).cor">{{ rotuloDisponibilidade(item).texto }}</ion-badge></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      <!-- Por setor -->
+      @if (d.porSetor.length > 1) {
+        <section class="painel">
+          <header class="painel-topo"><h3>Por setor</h3></header>
+          <div class="rolagem">
+            <table class="tabela">
+              <thead>
+                <tr><th>Setor</th><th>Abertas</th><th>Concluídas</th><th>No prazo</th><th>Em aberto</th><th>Atrasadas</th><th>Preventivas no prazo</th></tr>
+              </thead>
+              <tbody>
+                @for (linha of d.porSetor; track linha.area) {
+                  <tr>
+                    <td>{{ linha.area }}</td>
+                    <td class="num">{{ linha.abertas }}</td>
+                    <td class="num">{{ linha.concluidas }}</td>
+                    <td class="num">{{ percentual(linha.percentualNoPrazo) }}</td>
+                    <td class="num">{{ linha.emAberto }}</td>
+                    <td class="num">{{ linha.atrasadas }}</td>
+                    <td class="num">{{ percentual(linha.cumprimentoPreventivas) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+
+      <p class="nota">
+        Falha = OS corretiva (de checklist ou avulsa) aberta para o equipamento. MTTR usa as corretivas concluídas no período;
+        MTBF = horas disponíveis ÷ falhas; disponibilidade = tempo fora de bloqueio. OS sem equipamento cadastrado entram
+        nos totais de OS, mas não nos indicadores de equipamento.
+      </p>
+    }
+  </div>
+</ion-content>

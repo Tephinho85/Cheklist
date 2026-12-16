@@ -110,7 +110,9 @@ async function enviarEmail(transport, order) {
   const remetente = process.env.MAIL_FROM?.trim() ||
     `"Protheus 12 no-reply" <${process.env.MAIL_FROM_ADDRESS?.trim() || process.env.MAIL_USER.trim()}>`;
   const subject = `Nova Ordem de Serviço ${order.number} - ${order.area}`;
-  const origem = order.origin === 'AVULSA'
+  const origem = order.origin === 'PREVENTIVA'
+    ? [['Origem', 'Manutenção preventiva (plano)'], ['Equipamento', order.location]]
+    : order.origin === 'AVULSA'
     ? [['Origem', 'OS avulsa (corretiva)'], ['Local / equipamento', order.location]]
     : [
       ['Checklist', `${order.checklist_code} - ${order.checklist_description}`],

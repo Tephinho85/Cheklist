@@ -8,8 +8,8 @@ import { pool, closePool } from './config.js';
 import { criarToken, hashPassword, verificarToken, verifyPassword } from './security.js';
 import { processarFilaNotificacoes, recuperarNotificacoesInterrompidas } from './notifications.js';
 import {
-  assinaturaValida, CRITICIDADES, dataLocalMaisDias, diasDePrazo, imagemValida, itensQueBloqueiam,
-  normalizarNomeSetor
+  assinaturaValida, CRITICIDADES, dataLocalMaisDias, diasDePrazo, imagemValida, indicadoresEquipamento,
+  itensQueBloqueiam, normalizarNomeSetor, planoPrecisaDeOs, resumoOrdens, situacaoPlano
 } from './regras.js';
 
 // Render (e outras hospedagens) informam a porta em PORT; localmente vale API_PORT.
@@ -32,7 +32,8 @@ const TODAS_PERMISSOES = [
   'EDITAR_GESTOR', 'EXCLUIR_GESTOR',
   'EDITAR_USUARIO', 'EXCLUIR_USUARIO',
   'EDITAR_OS', 'EXCLUIR_OS',
-  'EQUIPAMENTOS', 'EDITAR_EQUIPAMENTO', 'EXCLUIR_EQUIPAMENTO', 'LIBERAR_EQUIPAMENTO'
+  'EQUIPAMENTOS', 'EDITAR_EQUIPAMENTO', 'EXCLUIR_EQUIPAMENTO', 'LIBERAR_EQUIPAMENTO',
+  'PREVENTIVA', 'EDITAR_PREVENTIVA', 'EXCLUIR_PREVENTIVA', 'INDICADORES_MANUTENCAO'
 ];
 
 const app = express();
@@ -1087,12 +1088,14 @@ api.get('/service-orders', permitir('ORDENS_SERVICO', 'EDITAR_OS', 'EXCLUIR_OS')
     ? ''
     : (values.push(req.user.areas), 'WHERE UPPER(BTRIM(orders.area)) = ANY($1::text[])');
   const { rows } = await pool.query(
-    `SELECT orders.*, orders.irregularity AS irregularidade,
+    `SELECT orders.*, orders.irregularity AS irregularidade, assets.tag AS asset_tag,
        EXISTS (SELECT 1 FROM service_order_photos photos
                WHERE photos.service_order_id = orders.id AND photos.photo_kind = 'antes') AS has_photo_before,
        EXISTS (SELECT 1 FROM service_order_photos photos
                WHERE photos.service_order_id = orders.id AND photos.photo_kind = 'depois') AS has_photo_after
-     FROM service_orders orders ${where}
+     FROM service_orders orders
+     LEFT JOIN assets ON assets.id = orders.asset_id
+     ${where}
      ORDER BY orders.opened_at DESC`,
     values
   );
@@ -1103,6 +1106,31 @@ const FUSO_HORARIO = process.env.APP_TIMEZONE || 'America/Sao_Paulo';
 
 function textoPreenchido(valor) {
   return valor !== undefined && valor !== null && String(valor).trim() !== '';
+}
+
+// Próximo número OS-AAAA-NNNNN (dentro da transação de quem cria a OS).
+async function reservarNumeroOs(client, year) {
+  const counter = await client.query(
+    `INSERT INTO service_order_counters (year, last_number)
+     VALUES ($1,
+       COALESCE((
+         SELECT MAX((regexp_match(number, '([0-9]+)$'))[1]::integer)
+         FROM service_orders
+         WHERE number LIKE $2 AND number ~ '^[A-Z]+-[0-9]{4}-[0-9]+$'
+       ), 0) + 1)
+     ON CONFLICT (year) DO UPDATE
+         SET last_number = GREATEST(
+           service_order_counters.last_number,
+           COALESCE((
+             SELECT MAX((regexp_match(number, '([0-9]+)$'))[1]::integer)
+             FROM service_orders
+             WHERE number LIKE $2 AND number ~ '^[A-Z]+-[0-9]{4}-[0-9]+$'
+           ), 0)
+         ) + 1
+       RETURNING last_number`,
+    [year, `OS-${year}-%`]
+  );
+  return `OS-${year}-${String(counter.rows[0].last_number).padStart(5, '0')}`;
 }
 
 api.post('/service-orders', permitir('ORDENS_SERVICO', 'RESPONDER_CHECKLIST'), async (req, res) => {
@@ -1149,6 +1177,14 @@ api.post('/service-orders', permitir('ORDENS_SERVICO', 'RESPONDER_CHECKLIST'), a
   if (Number.isNaN(openedAt.getTime())) {
     return res.status(400).json({ error: 'Data de abertura da OS inválida.' });
   }
+  // Equipamento da OS (pré-uso ou OS avulsa): alimenta MTBF/MTTR. Precisa ser do mesmo setor.
+  let equipamentoDaOs = null;
+  if (textoPreenchido(body.equipamentoId)) {
+    equipamentoDaOs = await equipamentoNoEscopo(req, String(body.equipamentoId));
+    if (!equipamentoDaOs || normalizarNomeSetor(equipamentoDaOs.area) !== normalizarNomeSetor(area)) {
+      return res.status(400).json({ error: 'Equipamento não encontrado no setor da OS.' });
+    }
+  }
 
   // Sem prazo informado, a criticidade define o prazo conforme a configuração do setor.
   const historico = [...body.historico];
@@ -1177,37 +1213,16 @@ api.post('/service-orders', permitir('ORDENS_SERVICO', 'RESPONDER_CHECKLIST'), a
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const year = openedAt.getUTCFullYear();
-    const counter = await client.query(
-      `INSERT INTO service_order_counters (year, last_number)
-       VALUES ($1,
-         COALESCE((
-           SELECT MAX((regexp_match(number, '([0-9]+)$'))[1]::integer)
-           FROM service_orders
-           WHERE number LIKE $2 AND number ~ '^[A-Z]+-[0-9]{4}-[0-9]+$'
-         ), 0) + 1)
-       ON CONFLICT (year) DO UPDATE
-           SET last_number = GREATEST(
-             service_order_counters.last_number,
-             COALESCE((
-               SELECT MAX((regexp_match(number, '([0-9]+)$'))[1]::integer)
-               FROM service_orders
-               WHERE number LIKE $2 AND number ~ '^[A-Z]+-[0-9]{4}-[0-9]+$'
-             ), 0)
-           ) + 1
-         RETURNING last_number`,
-      [year, `OS-${year}-%`]
-    );
-    const number = `OS-${year}-${String(counter.rows[0].last_number).padStart(5, '0')}`;
+    const number = await reservarNumeroOs(client, openedAt.getUTCFullYear());
     const { rows } = await client.query(
       `INSERT INTO service_orders
         (id, number, inspection_id, checklist_code, checklist_description, checklist_revision,
          item_code, question, answer, irregularity, requested_correction, area,
          manager_id, manager_name, manager_email, manager_whatsapp, requester, opened_at,
          correction_deadline, deadline_reported_by, completed_at, status,
-         notification_status, history, observations, origin, criticality, location)
+         notification_status, history, observations, origin, criticality, location, asset_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
-         $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)
+         $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29)
        RETURNING *`,
       [body.id, number, origem === 'AVULSA' ? null : body.inspecaoId || null,
         origem === 'AVULSA' ? '' : body.codigoChecklist,
@@ -1221,7 +1236,7 @@ api.post('/service-orders', permitir('ORDENS_SERVICO', 'RESPONDER_CHECKLIST'), a
         openedAt.toISOString(), prazo, prazoInformadoPor,
         body.dataConclusao || null, body.status, body.notificacaoStatus || 'PENDENTE',
         JSON.stringify(historico), body.observacoes || '', origem, criticidade,
-        String(body.local || '').trim()]
+        String(body.local || '').trim(), equipamentoDaOs?.id || null]
     );
     await client.query(
       `INSERT INTO notification_jobs (service_order_id, job_type, dedupe_key)
@@ -1307,6 +1322,7 @@ api.patch('/service-orders/:id', permitir('EDITAR_OS'), async (req, res) => {
   }
   if (!assignments.length) return res.status(400).json({ error: 'Nenhuma alteração informada.' });
 
+  const anterior = await pool.query('SELECT status FROM service_orders WHERE id = $1', [req.params.id]);
   values.push(req.params.id);
   let where = `id = $${values.length}`;
   if (req.user.access_level !== 'SUPERVISOR') {
@@ -1319,6 +1335,10 @@ api.patch('/service-orders/:id', permitir('EDITAR_OS'), async (req, res) => {
     values
   );
   if (!rows[0]) return res.status(404).json({ error: 'Ordem de serviço não encontrada.' });
+  // Preventiva concluída: o plano conta o próximo intervalo a partir da data de conclusão.
+  if (rows[0].plan_id && rows[0].status === 'CONCLUIDA' && anterior.rows[0]?.status !== 'CONCLUIDA') {
+    await registrarExecucaoDoPlano(rows[0]);
+  }
   res.json(rows[0]);
 });
 
@@ -1395,6 +1415,427 @@ api.put('/service-orders/:id/photos/:kind',
     await pool.query('UPDATE service_orders SET updated_at = NOW() WHERE id = $1', [req.params.id]);
     res.status(204).end();
   });
+
+// ---- Manutenção preventiva ----
+// Plano = equipamento + tarefa + intervalo em dias. Quando faltam "lead_days" para o vencimento,
+// o servidor abre uma OS PREVENTIVA (uma por vez) para o gestor do setor do equipamento.
+// Ao concluir a OS, o próximo vencimento passa a contar da data de conclusão.
+
+const COLUNAS_PLANO = `plans.id, plans.asset_id, plans.title, plans.tasks, plans.interval_days, plans.lead_days,
+  plans.next_due::text AS next_due, plans.last_done_at::text AS last_done_at, plans.manager_id,
+  plans.criticality, plans.active, plans.generation_error, plans.created_at, plans.updated_at,
+  assets.tag AS asset_tag, assets.description AS asset_description, assets.area AS area,
+  assets.location AS asset_location, managers.name AS manager_name,
+  (SELECT jsonb_build_object('id', orders.id, 'number', orders.number, 'status', orders.status,
+          'deadline', orders.correction_deadline::text)
+     FROM service_orders orders
+    WHERE orders.plan_id = plans.id AND orders.status <> 'CONCLUIDA'
+    ORDER BY orders.opened_at DESC LIMIT 1) AS open_order`;
+
+const PERMISSOES_VER_PREVENTIVA = ['PREVENTIVA', 'EDITAR_PREVENTIVA', 'EXCLUIR_PREVENTIVA', 'INDICADORES_MANUTENCAO'];
+
+function hojeLocal() {
+  return dataLocalMaisDias(new Date(), 0, FUSO_HORARIO);
+}
+
+async function planoNoEscopo(req, id) {
+  const values = [id];
+  const escopo = req.user.access_level === 'SUPERVISOR'
+    ? ''
+    : (values.push(req.user.areas), 'AND UPPER(BTRIM(assets.area)) = ANY($2::text[])');
+  const { rows } = await pool.query(
+    `SELECT ${COLUNAS_PLANO}
+     FROM maintenance_plans plans
+     JOIN assets ON assets.id = plans.asset_id
+     LEFT JOIN area_managers managers ON managers.id = plans.manager_id
+     WHERE plans.id = $1 ${escopo}`,
+    values
+  );
+  return rows[0] || null;
+}
+
+function dataValida(texto) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(texto || '')) && !Number.isNaN(Date.parse(`${texto}T00:00:00Z`));
+}
+
+// Valida o corpo do cadastro/edição do plano. Devolve { erro } ou { dados }.
+async function dadosDoPlano(req, body) {
+  const titulo = normalizarNomeSetor(body.title ?? body.titulo);
+  const tarefas = String(body.tasks ?? body.tarefas ?? '').trim().toLocaleUpperCase('pt-BR');
+  const intervalo = Number(body.interval_days ?? body.intervaloDias);
+  const antecedencia = Number(body.lead_days ?? body.antecedenciaDias ?? 7);
+  const proxima = String(body.next_due ?? body.proximaData ?? '');
+  const criticidade = textoPreenchido(body.criticality ?? body.criticidade)
+    ? String(body.criticality ?? body.criticidade).toUpperCase()
+    : null;
+  if (!titulo || titulo.length > 120) return { erro: 'Informe o título do plano (até 120 caracteres).' };
+  if (!Number.isInteger(intervalo) || intervalo < 1 || intervalo > 3650) {
+    return { erro: 'Intervalo inválido: informe de 1 a 3650 dias.' };
+  }
+  if (!Number.isInteger(antecedencia) || antecedencia < 0 || antecedencia > 365 || antecedencia >= intervalo) {
+    return { erro: 'Antecedência inválida: de 0 a 365 dias e menor que o intervalo.' };
+  }
+  if (!dataValida(proxima)) return { erro: 'Informe a data da próxima execução.' };
+  if (criticidade && !CRITICIDADES.includes(criticidade)) {
+    return { erro: 'Criticidade inválida. Use BAIXA, MEDIA, ALTA ou CRITICA.' };
+  }
+  const equipamento = await equipamentoNoEscopo(req, String(body.asset_id ?? body.equipamentoId ?? ''));
+  if (!equipamento) return { erro: 'Equipamento não encontrado nos seus setores.' };
+  let gestorId = null;
+  if (textoPreenchido(body.manager_id ?? body.gestorId)) {
+    const { rows } = await pool.query(
+      `SELECT id FROM area_managers
+       WHERE id = $1 AND UPPER(BTRIM(area)) = UPPER(BTRIM($2)) AND active = TRUE`,
+      [String(body.manager_id ?? body.gestorId), equipamento.area]
+    );
+    if (!rows[0]) return { erro: 'Gestor ativo do setor do equipamento não encontrado.' };
+    gestorId = rows[0].id;
+  }
+  return {
+    dados: {
+      assetId: equipamento.id, titulo, tarefas, intervalo, antecedencia, proxima, criticidade, gestorId,
+      ativo: body.active ?? body.ativo ?? true
+    }
+  };
+}
+
+api.get('/maintenance-plans', permitir(...PERMISSOES_VER_PREVENTIVA), async (req, res) => {
+  const values = [];
+  const escopo = req.user.access_level === 'SUPERVISOR'
+    ? ''
+    : (values.push(req.user.areas), 'WHERE UPPER(BTRIM(assets.area)) = ANY($1::text[])');
+  const { rows } = await pool.query(
+    `SELECT ${COLUNAS_PLANO}
+     FROM maintenance_plans plans
+     JOIN assets ON assets.id = plans.asset_id
+     LEFT JOIN area_managers managers ON managers.id = plans.manager_id
+     ${escopo}
+     ORDER BY plans.active DESC, plans.next_due, assets.tag`,
+    values
+  );
+  const hoje = hojeLocal();
+  res.json(rows.map(plano => ({ ...plano, ...situacaoPlano(plano, hoje) })));
+});
+
+api.post('/maintenance-plans', permitir('PREVENTIVA'), async (req, res) => {
+  const { erro, dados } = await dadosDoPlano(req, req.body || {});
+  if (erro) return res.status(400).json({ error: erro });
+  const id = `plano-${randomUUID()}`;
+  await pool.query(
+    `INSERT INTO maintenance_plans
+       (id, asset_id, title, tasks, interval_days, lead_days, next_due, manager_id, criticality, active)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [id, dados.assetId, dados.titulo, dados.tarefas, dados.intervalo, dados.antecedencia, dados.proxima,
+      dados.gestorId, dados.criticidade, dados.ativo !== false]
+  );
+  await gerarOsPreventivas({ planoId: id });
+  res.status(201).json(await planoNoEscopo(req, id));
+});
+
+api.put('/maintenance-plans/:id', permitir('EDITAR_PREVENTIVA'), async (req, res) => {
+  if (!(await planoNoEscopo(req, req.params.id))) {
+    return res.status(404).json({ error: 'Plano não encontrado.' });
+  }
+  const { erro, dados } = await dadosDoPlano(req, req.body || {});
+  if (erro) return res.status(400).json({ error: erro });
+  await pool.query(
+    `UPDATE maintenance_plans
+     SET asset_id = $2, title = $3, tasks = $4, interval_days = $5, lead_days = $6, next_due = $7,
+         manager_id = $8, criticality = $9, active = $10, generation_error = NULL, updated_at = NOW()
+     WHERE id = $1`,
+    [req.params.id, dados.assetId, dados.titulo, dados.tarefas, dados.intervalo, dados.antecedencia,
+      dados.proxima, dados.gestorId, dados.criticidade, dados.ativo !== false]
+  );
+  await gerarOsPreventivas({ planoId: req.params.id });
+  res.json(await planoNoEscopo(req, req.params.id));
+});
+
+api.delete('/maintenance-plans/:id', permitir('EXCLUIR_PREVENTIVA'), async (req, res) => {
+  if (!(await planoNoEscopo(req, req.params.id))) {
+    return res.status(404).json({ error: 'Plano não encontrado.' });
+  }
+  // As OS já abertas pelo plano continuam existindo (plan_id vira NULL).
+  await pool.query('DELETE FROM maintenance_plans WHERE id = $1', [req.params.id]);
+  res.status(204).end();
+});
+
+// Gera agora as OS dos planos que já entraram na antecedência (o servidor também faz isso a cada hora).
+api.post('/maintenance-plans/generate', permitir('PREVENTIVA', 'EDITAR_PREVENTIVA'), async (req, res) => {
+  const areas = req.user.access_level === 'SUPERVISOR' ? null : req.user.areas;
+  res.json(await gerarOsPreventivas({ areas }));
+});
+
+/**
+ * Abre as OS preventivas devidas. Cada plano roda na sua transação; o índice único
+ * service_orders_plano_aberto_idx impede duas OS abertas do mesmo plano.
+ */
+async function gerarOsPreventivas({ planoId = null, areas = null } = {}) {
+  const hoje = hojeLocal();
+  const values = [];
+  const filtros = ['plans.active', 'assets.active'];
+  if (planoId) filtros.push(`plans.id = $${values.push(planoId)}`);
+  if (areas) filtros.push(`UPPER(BTRIM(assets.area)) = ANY($${values.push(areas)}::text[])`);
+  const { rows: planos } = await pool.query(
+    `SELECT ${COLUNAS_PLANO}
+     FROM maintenance_plans plans
+     JOIN assets ON assets.id = plans.asset_id
+     LEFT JOIN area_managers managers ON managers.id = plans.manager_id
+     WHERE ${filtros.join(' AND ')}`,
+    values
+  );
+  const resultado = { geradas: [], falhas: [] };
+  for (const plano of planos) {
+    if (plano.open_order || !planoPrecisaDeOs(plano, hoje)) continue;
+    try {
+      const numero = await abrirOsPreventiva(plano);
+      if (numero) resultado.geradas.push({ plano: plano.id, numero });
+    } catch (error) {
+      if (error.code === '23505') continue; // outra execução abriu a OS ao mesmo tempo
+      console.error(`[preventiva] Falha ao abrir OS do plano ${plano.id}:`, error);
+      resultado.falhas.push({ plano: plano.id, erro: 'Falha interna ao abrir a OS.' });
+    }
+  }
+  return resultado;
+}
+
+async function abrirOsPreventiva(plano) {
+  // Gestor do plano; sem ele, o primeiro gestor ativo do setor do equipamento.
+  const { rows: gestores } = await pool.query(
+    `SELECT id, name, email, whatsapp FROM area_managers
+     WHERE UPPER(BTRIM(area)) = UPPER(BTRIM($1)) AND active = TRUE
+     ORDER BY (id = $2) DESC, name LIMIT 1`,
+    [plano.area, plano.manager_id || '']
+  );
+  const gestor = gestores[0];
+  if (!gestor) {
+    await pool.query(
+      `UPDATE maintenance_plans SET generation_error = $2, updated_at = NOW() WHERE id = $1`,
+      [plano.id, `Sem gestor ativo no setor ${plano.area} para receber a OS.`]
+    );
+    return null;
+  }
+  const agora = new Date();
+  const id = `os-${randomUUID()}`;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const numero = await reservarNumeroOs(client, agora.getUTCFullYear());
+    const local = `${plano.asset_tag} · ${plano.asset_description}`;
+    const [ano, mes, dia] = plano.next_due.split('-');
+    const historico = [{
+      id: `evento-${randomUUID()}`,
+      data: agora.toISOString(),
+      autor: 'SISTEMA',
+      tipo: 'ABERTURA',
+      descricao: `OS preventiva aberta pelo plano "${plano.title}" (a cada ${plano.interval_days} dia(s)), vencimento ${dia}/${mes}/${ano}.`
+    }];
+    await client.query(
+      `INSERT INTO service_orders
+        (id, number, inspection_id, checklist_code, checklist_description, checklist_revision,
+         item_code, question, answer, irregularity, requested_correction, area,
+         manager_id, manager_name, manager_email, manager_whatsapp, requester, opened_at,
+         correction_deadline, deadline_reported_by, completed_at, status,
+         notification_status, history, observations, origin, criticality, location, asset_id, plan_id)
+       VALUES ($1, $2, NULL, '', '', '', '', '', '', $3, $4, $5,
+         $6, $7, $8, $9, 'SISTEMA (PLANO PREVENTIVO)', $10,
+         $11, 'PLANO PREVENTIVO', NULL, 'PENDENTE',
+         'PENDENTE', $12, '', 'PREVENTIVA', $13, $14, $15, $16)`,
+      [id, numero, `MANUTENÇÃO PREVENTIVA: ${plano.title}`, plano.tasks || plano.title, plano.area,
+        gestor.id, gestor.name, gestor.email, gestor.whatsapp, agora.toISOString(),
+        plano.next_due, JSON.stringify(historico), plano.criticality, local, plano.asset_id, plano.id]
+    );
+    await client.query(
+      `INSERT INTO notification_jobs (service_order_id, job_type, dedupe_key)
+       VALUES ($1, 'OS_OPENED', $2)
+       ON CONFLICT (dedupe_key) DO NOTHING`,
+      [id, `OS_OPENED:${id}`]
+    );
+    await client.query(
+      `UPDATE maintenance_plans SET generation_error = NULL, updated_at = NOW() WHERE id = $1`,
+      [plano.id]
+    );
+    await client.query('COMMIT');
+    return numero;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+// OS preventiva concluída: registra a execução e calcula o próximo vencimento.
+async function registrarExecucaoDoPlano(ordem) {
+  const concluidaEm = ordem.completed_at ? new Date(ordem.completed_at) : new Date();
+  const dataConclusao = dataLocalMaisDias(Number.isNaN(concluidaEm.getTime()) ? new Date() : concluidaEm, 0, FUSO_HORARIO);
+  await pool.query(
+    `UPDATE maintenance_plans
+     SET last_done_at = $2::date, next_due = $2::date + interval_days, updated_at = NOW()
+     WHERE id = $1`,
+    [ordem.plan_id, dataConclusao]
+  );
+  void gerarOsPreventivas({ planoId: ordem.plan_id })
+    .catch(error => console.error('[preventiva] Falha ao gerar a próxima OS:', error));
+}
+
+// ---- Indicadores de manutenção (OS, MTTR, MTBF, disponibilidade, preventivas) ----
+api.get('/maintenance-indicators', permitir('INDICADORES_MANUTENCAO'), async (req, res) => {
+  const periodo = String(req.query.period || '');
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(periodo);
+  const meses = Number(req.query.months || 1);
+  if (!match || ![1, 3, 6, 12].includes(meses)) {
+    return res.status(400).json({ error: 'Período inválido. Use period=AAAA-MM e months=1, 3, 6 ou 12.' });
+  }
+  const ano = Number(match[1]);
+  const mes = Number(match[2]);
+  const inicio = Date.UTC(ano, mes - meses, 1);
+  const fim = Date.UTC(ano, mes, 1);
+  const inicioTendencia = Date.UTC(ano, mes - 6, 1);
+  const hoje = hojeLocal();
+  const setor = textoPreenchido(req.query.area) ? normalizarNomeSetor(req.query.area) : null;
+  if (setor && !usuarioTemSetor(req.user, setor)) {
+    return res.status(403).json({ error: 'Sem permissão para ver indicadores deste setor.' });
+  }
+
+  const filtroSetor = (coluna, values) => {
+    const partes = [];
+    if (req.user.access_level !== 'SUPERVISOR') partes.push(`UPPER(BTRIM(${coluna})) = ANY($${values.push(req.user.areas)}::text[])`);
+    if (setor) partes.push(`UPPER(BTRIM(${coluna})) = $${values.push(setor)}`);
+    return partes.length ? `AND ${partes.join(' AND ')}` : '';
+  };
+
+  // OS abertas no período (ou na tendência) e todas as que seguem em aberto.
+  const valoresOs = [new Date(Math.min(inicio, inicioTendencia)).toISOString(), FUSO_HORARIO];
+  const { rows: ordens } = await pool.query(
+    `SELECT id, number, origin, status, area, criticality, asset_id, opened_at, completed_at,
+            correction_deadline::text AS correction_deadline,
+            to_char(completed_at AT TIME ZONE $2, 'YYYY-MM-DD') AS completed_date
+     FROM service_orders
+     WHERE (opened_at >= $1 OR completed_at >= $1 OR status <> 'CONCLUIDA') ${filtroSetor('area', valoresOs)}`,
+    valoresOs
+  );
+
+  const valoresEquipamentos = [];
+  const { rows: equipamentos } = await pool.query(
+    `SELECT id, tag, description, area, status FROM assets
+     WHERE active ${filtroSetor('area', valoresEquipamentos)}
+     ORDER BY tag`,
+    valoresEquipamentos
+  );
+  const ids = equipamentos.map(equipamento => equipamento.id);
+  const { rows: eventos } = ids.length
+    ? await pool.query(
+      `SELECT asset_id, event_type, created_at FROM asset_events
+       WHERE asset_id = ANY($1::text[]) AND event_type IN ('BLOQUEIO', 'LIBERACAO') AND created_at < $2
+       ORDER BY created_at`,
+      [ids, new Date(fim).toISOString()]
+    )
+    : { rows: [] };
+
+  const ordensPorEquipamento = new Map();
+  for (const ordem of ordens) {
+    if (!ordem.asset_id) continue;
+    if (!ordensPorEquipamento.has(ordem.asset_id)) ordensPorEquipamento.set(ordem.asset_id, []);
+    ordensPorEquipamento.get(ordem.asset_id).push(ordem);
+  }
+  const eventosPorEquipamento = new Map();
+  for (const evento of eventos) {
+    if (!eventosPorEquipamento.has(evento.asset_id)) eventosPorEquipamento.set(evento.asset_id, []);
+    eventosPorEquipamento.get(evento.asset_id).push(evento);
+  }
+
+  const porEquipamento = equipamentos.map(equipamento => ({
+    id: equipamento.id,
+    tag: equipamento.tag,
+    descricao: equipamento.description,
+    area: equipamento.area,
+    situacao: equipamento.status,
+    ...indicadoresEquipamento({
+      inicio, fim,
+      ordens: ordensPorEquipamento.get(equipamento.id) || [],
+      eventos: eventosPorEquipamento.get(equipamento.id) || []
+    })
+  }));
+  const comReparo = porEquipamento.filter(item => item.mttrHoras !== null);
+  const totalFalhas = porEquipamento.reduce((total, item) => total + item.falhas, 0);
+  const horasDisponiveis = porEquipamento.reduce((total, item) =>
+    total + (item.disponibilidade ?? 0) * (fim - inicio) / 3600000, 0);
+
+  const ordensDoPeriodo = ordens.filter(ordem => {
+    const aberta = new Date(ordem.opened_at).getTime();
+    const concluida = ordem.completed_at ? new Date(ordem.completed_at).getTime() : null;
+    return (aberta >= inicio && aberta < fim) || (concluida !== null && concluida >= inicio && concluida < fim) ||
+      ordem.status !== 'CONCLUIDA';
+  });
+  const resumo = resumoOrdens(ordensDoPeriodo, inicio, fim, hoje);
+
+  const porSetor = [...new Set(ordensDoPeriodo.map(ordem => ordem.area))].sort().map(area => ({
+    area,
+    ...resumoOrdens(ordensDoPeriodo.filter(ordem => ordem.area === area), inicio, fim, hoje)
+  }));
+
+  // Tendência de 6 meses terminando no mês escolhido: abertas x concluídas e MTTR das corretivas.
+  const porMes = Array.from({ length: 6 }, (_, indice) => {
+    const inicioMes = Date.UTC(ano, mes - 6 + indice, 1);
+    const fimMes = Date.UTC(ano, mes - 5 + indice, 1);
+    const dentro = data => {
+      const quando = new Date(data).getTime();
+      return quando >= inicioMes && quando < fimMes;
+    };
+    const concluidas = ordens.filter(ordem => ordem.status === 'CONCLUIDA' && ordem.completed_at && dentro(ordem.completed_at));
+    const reparos = concluidas.filter(ordem => ordem.origin !== 'PREVENTIVA');
+    const data = new Date(inicioMes);
+    return {
+      periodo: `${data.getUTCFullYear()}-${String(data.getUTCMonth() + 1).padStart(2, '0')}`,
+      rotulo: new Intl.DateTimeFormat('pt-BR', { month: 'short', year: '2-digit', timeZone: 'UTC' }).format(data).replace('.', ''),
+      abertas: ordens.filter(ordem => dentro(ordem.opened_at)).length,
+      concluidas: concluidas.length,
+      mttrHoras: reparos.length
+        ? reparos.reduce((total, ordem) => total + (new Date(ordem.completed_at) - new Date(ordem.opened_at)), 0) /
+          reparos.length / 3600000
+        : null
+    };
+  });
+
+  const valoresPlanos = [];
+  const { rows: planos } = await pool.query(
+    `SELECT ${COLUNAS_PLANO}
+     FROM maintenance_plans plans
+     JOIN assets ON assets.id = plans.asset_id
+     LEFT JOIN area_managers managers ON managers.id = plans.manager_id
+     WHERE plans.active ${filtroSetor('assets.area', valoresPlanos)}
+     ORDER BY plans.next_due`,
+    valoresPlanos
+  );
+  const planosComSituacao = planos.map(plano => ({ ...plano, ...situacaoPlano(plano, hoje) }));
+
+  res.json({
+    periodo, meses, setor, hoje,
+    resumo: {
+      ...resumo,
+      equipamentos: equipamentos.length,
+      equipamentosBloqueados: equipamentos.filter(item => item.status === 'BLOQUEADO').length,
+      falhas: totalFalhas,
+      mttrHoras: comReparo.length
+        ? comReparo.reduce((total, item) => total + item.mttrHoras * item.reparosConcluidos, 0) /
+          comReparo.reduce((total, item) => total + item.reparosConcluidos, 0)
+        : null,
+      mtbfHoras: totalFalhas ? horasDisponiveis / totalFalhas : null,
+      disponibilidade: porEquipamento.length
+        ? porEquipamento.reduce((total, item) => total + (item.disponibilidade ?? 0), 0) / porEquipamento.length
+        : null
+    },
+    porSetor,
+    porMes,
+    porEquipamento: porEquipamento.sort((a, b) =>
+      (a.disponibilidade ?? 1) - (b.disponibilidade ?? 1) || b.falhas - a.falhas || a.tag.localeCompare(b.tag)),
+    preventivas: {
+      vencidas: planosComSituacao.filter(plano => plano.situacao === 'VENCIDO'),
+      proximas: planosComSituacao.filter(plano => plano.situacao === 'PROXIMO'),
+      total: planosComSituacao.length
+    }
+  });
+});
 
 api.get('/dashboard', permitir('DASHBOARD_METAS'), async (req, res) => {
   const periodo = String(req.query.period || '');
@@ -1539,9 +1980,23 @@ const server = app.listen(PORT, () => {
 const notificationTimer = setInterval(() => void executarWorkerNotificacoes(), 30_000);
 notificationTimer.unref();
 
+// Planos preventivos: abre as OS devidas ao iniciar e a cada hora.
+async function executarGeradorPreventivas() {
+  try {
+    const { geradas } = await gerarOsPreventivas();
+    if (geradas.length) console.log(`[preventiva] ${geradas.length} OS preventiva(s) aberta(s).`);
+  } catch (error) {
+    console.error('[preventiva] Falha ao gerar OS preventivas:', error);
+  }
+}
+setTimeout(() => void executarGeradorPreventivas(), 15_000).unref();
+const preventivaTimer = setInterval(() => void executarGeradorPreventivas(), 60 * 60 * 1000);
+preventivaTimer.unref();
+
 async function shutdown(sig) {
   console.log(`${sig} recebido, encerrando...`);
   clearInterval(notificationTimer);
+  clearInterval(preventivaTimer);
   server.close(async () => {
     try { await closePool(); } finally { process.exit(0); }
   });

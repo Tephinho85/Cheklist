@@ -27,9 +27,9 @@
       lines="full">
       <ion-label>
         <h2>{{ tituloOs(solicitacao) }}</h2>
-        <p *ngIf="solicitacao.origem !== 'AVULSA'">{{ solicitacao.descricaoChecklist }} · {{ solicitacao.area }}</p>
-        <p *ngIf="solicitacao.origem === 'AVULSA'">{{ solicitacao.area }}</p>
-        <p *ngIf="solicitacao.origem !== 'AVULSA'">{{ solicitacao.pergunta }}</p>
+        <p *ngIf="!semChecklist(solicitacao)">{{ solicitacao.descricaoChecklist }} · {{ solicitacao.area }}</p>
+        <p *ngIf="semChecklist(solicitacao)">{{ solicitacao.area }}</p>
+        <p *ngIf="!semChecklist(solicitacao)">{{ solicitacao.pergunta }}</p>
         <p><strong>Irregularidade:</strong> {{ solicitacao.irregularidade }}</p>
         <p><strong>Correção:</strong> {{ solicitacao.correcaoSolicitada }}</p>
         <p>Gestor: {{ solicitacao.gestorNome }} · {{ solicitacao.gestorEmail }} · {{ solicitacao.gestorWhatsapp }}</p>
@@ -94,9 +94,10 @@
         </ion-toolbar>
       </ion-header>
       <ion-content class="ion-padding" *ngIf="solicitacaoAtual as os">
-        <h2 *ngIf="os.origem !== 'AVULSA'">{{ os.descricaoChecklist }} · item {{ os.item }}</h2>
-        <p *ngIf="os.origem !== 'AVULSA'">{{ os.pergunta }}</p>
+        <h2 *ngIf="!semChecklist(os)">{{ os.descricaoChecklist }} · item {{ os.item }}</h2>
+        <p *ngIf="!semChecklist(os)">{{ os.pergunta }}</p>
         <h2 *ngIf="os.origem === 'AVULSA'">OS avulsa · {{ os.local }}</h2>
+        <h2 *ngIf="os.origem === 'PREVENTIVA'">OS preventiva · {{ os.local }}</h2>
         <p><strong>Setor:</strong> {{ os.area }} · <strong>Criticidade:</strong> {{ rotuloCriticidade(os.criticidade) }}</p>
         <p><strong>Irregularidade:</strong> {{ os.irregularidade }}</p>
         <p><strong>Solicitante:</strong> {{ os.solicitante }} · <strong>Gestor:</strong> {{ os.gestorNome }}</p>
@@ -211,6 +212,16 @@
               <ion-note slot="helper" *ngIf="novaOsForm.get('area')?.value && !gestoresNovaOs.length" color="warning">
                 Nenhum gestor ativo neste setor. Cadastre em Gestores por Área.
               </ion-note>
+            </ion-item>
+            <ion-item>
+              <ion-select label="Equipamento (opcional)" label-placement="stacked" interface="popover"
+                formControlName="equipamentoId" placeholder="Sem equipamento cadastrado"
+                (ionChange)="aoEscolherEquipamentoNovaOs()">
+                <ion-select-option value="">Sem equipamento cadastrado</ion-select-option>
+                <ion-select-option *ngFor="let equipamento of equipamentosNovaOs" [value]="equipamento.id">
+                  {{ equipamento.tag }} · {{ equipamento.descricao }}
+                </ion-select-option>
+              </ion-select>
             </ion-item>
             <ion-item>
               <ion-label position="stacked">Local / equipamento</ion-label>

@@ -44,7 +44,8 @@ export class UtilizadoresPage implements OnInit {
     { grupo: 'Gestores por área', editar: 'EDITAR_GESTOR', excluir: 'EXCLUIR_GESTOR' },
     { grupo: 'Usuários', editar: 'EDITAR_USUARIO', excluir: 'EXCLUIR_USUARIO' },
     { grupo: 'Ordens de Serviço', editar: 'EDITAR_OS', excluir: 'EXCLUIR_OS' },
-    { grupo: 'Equipamentos', editar: 'EDITAR_EQUIPAMENTO', excluir: 'EXCLUIR_EQUIPAMENTO' }
+    { grupo: 'Equipamentos', editar: 'EDITAR_EQUIPAMENTO', excluir: 'EXCLUIR_EQUIPAMENTO' },
+    { grupo: 'Planos preventivos', editar: 'EDITAR_PREVENTIVA', excluir: 'EXCLUIR_PREVENTIVA' }
   ];
 
   readonly acessosTelas = [
@@ -55,6 +56,8 @@ export class UtilizadoresPage implements OnInit {
     { chave: 'GERENCIAR_USUARIOS', rotulo: 'Gerenciar usuários' },
     { chave: 'EQUIPAMENTOS', rotulo: 'Equipamentos (cadastrar e bloquear)' },
     { chave: 'LIBERAR_EQUIPAMENTO', rotulo: 'Liberar equipamento bloqueado' },
+    { chave: 'PREVENTIVA', rotulo: 'Manutenção preventiva (cadastrar planos)' },
+    { chave: 'INDICADORES_MANUTENCAO', rotulo: 'Indicadores de manutenção (MTBF/MTTR)' },
     { chave: 'DASHBOARD_METAS', rotulo: 'Visualizar Dashboard (sem ações de edição/exclusão)' }
   ];
 

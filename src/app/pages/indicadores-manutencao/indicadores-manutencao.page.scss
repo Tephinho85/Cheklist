@@ -1,0 +1,335 @@
+// Papéis de cor do painel (paleta validada: série 1 azul, série 2 laranja; superfície clara).
+.viz-root {
+  --surface-1: #ffffff;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --gridline: #e7e7e7;
+  --baseline: #c2c2c2;
+  color: var(--text-primary);
+  padding-bottom: 24px;
+}
+
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--gridline);
+}
+
+.periodo {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+  strong {
+    text-transform: capitalize;
+    min-width: 150px;
+    text-align: center;
+  }
+}
+
+.janela {
+  width: auto;
+  min-width: 280px;
+}
+
+.setor {
+  min-width: 220px;
+  --background: transparent;
+}
+
+.aviso-erro,
+.carregando,
+.vazio,
+.nota {
+  padding: 0 16px;
+  color: var(--text-secondary);
+}
+
+.aviso-erro {
+  color: #b3261e;
+}
+
+.nota {
+  font-size: 0.75rem;
+}
+
+.secao {
+  margin: 18px 16px 8px;
+  font-size: 1rem;
+}
+
+.metricas {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--gridline);
+  border-block: 1px solid var(--gridline);
+}
+
+.metrica {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 14px 16px;
+  background: var(--surface-1);
+
+  span,
+  small {
+    color: var(--text-secondary);
+  }
+
+  strong {
+    font-size: 26px;
+    line-height: 1.1;
+  }
+
+  small {
+    font-size: 12px;
+  }
+
+  .alerta {
+    color: #b3261e;
+  }
+}
+
+.graficos {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 12px;
+}
+
+.painel {
+  margin: 12px 16px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--gridline);
+  border-radius: 8px;
+  background: var(--surface-1);
+
+  .graficos & {
+    margin-inline: 0;
+  }
+}
+
+.graficos {
+  margin: 0 16px;
+}
+
+.painel-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+
+  h3 {
+    margin: 0;
+    font-size: 0.95rem;
+  }
+
+  .sub {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+  }
+}
+
+.legenda {
+  display: flex;
+  gap: 16px;
+  margin: 6px 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+.amostra {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.serie-1 {
+  background: var(--series-1);
+}
+
+.serie-2 {
+  background: var(--series-2);
+}
+
+.dica-grafico {
+  min-height: 20px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.grafico-barras {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  height: 200px;
+  margin: 8px 0 0 28px;
+  padding-bottom: 22px;
+}
+
+.grade {
+  position: absolute;
+  inset: 0 0 22px 0;
+  pointer-events: none;
+}
+
+.linha-grade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--gridline);
+
+  &:first-child {
+    border-top-color: var(--baseline);
+  }
+
+  span {
+    position: absolute;
+    left: -28px;
+    width: 24px;
+    transform: translateY(-50%);
+    text-align: right;
+    font-size: 10px;
+    color: var(--text-secondary);
+  }
+}
+
+// Área de toque do mês inteiro (maior que as barras).
+.grupo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+
+  &.ativo,
+  &:hover {
+    background: rgba(0, 0, 0, 0.04);
+  }
+}
+
+.barras {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px; // espaço entre as barras vizinhas
+  height: calc(100% - 0px);
+  width: 60%;
+  max-width: 44px;
+}
+
+.barra {
+  flex: 1;
+  min-height: 0;
+  border-radius: 4px 4px 0 0; // ponta arredondada só no topo, base presa ao eixo
+}
+
+.rotulo-mes {
+  position: absolute;
+  bottom: -20px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  text-transform: capitalize;
+}
+
+.backlog {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.backlog-linha {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.backlog-rotulo {
+  color: var(--text-secondary);
+}
+
+.backlog-trilho {
+  height: 12px;
+  border-left: 1px solid var(--baseline);
+}
+
+.backlog-barra {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--series-1);
+}
+
+.backlog-valor {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.rolagem {
+  overflow-x: auto;
+}
+
+.tabela {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+
+  th,
+  td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--gridline);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  th {
+    font-weight: 600;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+
+  .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  small {
+    color: var(--text-secondary);
+  }
+}
+
+@media (max-width: 760px) {
+  .metricas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .graficos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .janela {
+    min-width: 100%;
+  }
+}

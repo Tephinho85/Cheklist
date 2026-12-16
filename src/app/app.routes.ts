@@ -23,6 +23,15 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/utilizadores/utilizadores.page').then((m) => m.UtilizadoresPage)
   },
   {
+    path: 'preventivas',
+    loadComponent: () => import('./pages/preventivas/preventivas.page').then((m) => m.PreventivasPage)
+  },
+  {
+    path: 'indicadores-manutencao',
+    loadComponent: () => import('./pages/indicadores-manutencao/indicadores-manutencao.page')
+      .then((m) => m.IndicadoresManutencaoPage)
+  },
+  {
     path: 'sincronizacao',
     loadComponent: () => import('./pages/sincronizacao/sincronizacao.page').then((m) => m.SincronizacaoPage)
   },

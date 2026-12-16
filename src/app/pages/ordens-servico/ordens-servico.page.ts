@@ -21,6 +21,8 @@ import { AuthService } from '../../services/auth.service';
 import { UppercaseInputDirective } from '../../directives/uppercase-input.directive';
 import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
 import { ehFalhaDeConexao } from '../../utils/offline';
+import { EquipamentoService } from '../../services/equipamento.service';
+import { Equipamento } from '../../models/equipamento.model';
 
 @Component({
   selector: 'app-ordens-servico',
@@ -64,6 +66,8 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
   private readonly toastController = inject(ToastController);
   private readonly alertController = inject(AlertController);
   private readonly setorService = inject(SetorService);
+  private readonly equipamentoService = inject(EquipamentoService);
+  equipamentos: Equipamento[] = [];
 
   constructor() {
     addIcons({ addOutline, cameraOutline, sendOutline, printOutline, createOutline, trashOutline });
@@ -91,6 +95,7 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
     this.novaOsForm = this.fb.group({
       area: ['', Validators.required],
       gestorId: ['', Validators.required],
+      equipamentoId: [''],
       local: ['', Validators.required],
       irregularidade: ['', Validators.required],
       correcaoSolicitada: ['', Validators.required],
@@ -114,6 +119,8 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
     try {
       const [gestores] = await Promise.all([this.storage.getGestores(), this.setorService.listar()]);
       this.gestores = gestores;
+      // Equipamentos são opcionais na OS avulsa: se falharem, a OS segue só com o local digitado.
+      this.equipamentos = await this.equipamentoService.listar().catch(() => []);
     } catch (error: any) {
       console.error('Erro ao preparar nova OS:', error);
       await this.mostrarToast(error.error?.error || 'Não foi possível carregar setores e gestores.', 'danger');
@@ -125,6 +132,7 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
     this.novaOsForm.reset({
       area: this.setoresNovaOs.length === 1 ? this.setoresNovaOs[0] : '',
       gestorId: '',
+      equipamentoId: '',
       local: '',
       irregularidade: '',
       correcaoSolicitada: '',
@@ -145,8 +153,22 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
     return this.gestores.filter(gestor => gestor.ativo && this.mesmoSetor(gestor.area, area));
   }
 
+  get equipamentosNovaOs(): Equipamento[] {
+    const area = this.novaOsForm?.get('area')?.value || '';
+    return this.equipamentos.filter(equipamento => equipamento.ativo && this.mesmoSetor(equipamento.setor, area));
+  }
+
+  /** Ao escolher o equipamento, preenche o local com a TAG e a descrição. */
+  aoEscolherEquipamentoNovaOs(): void {
+    const equipamento = this.equipamentos.find(item => item.id === this.novaOsForm.get('equipamentoId')?.value);
+    if (equipamento) this.novaOsForm.patchValue({ local: `${equipamento.tag} · ${equipamento.descricao}` });
+  }
+
   /** Ao trocar o setor, sugere o gestor quando houver um só. */
   aoMudarSetorNovaOs(): void {
+    if (!this.equipamentosNovaOs.some(equipamento => equipamento.id === this.novaOsForm.get('equipamentoId')?.value)) {
+      this.novaOsForm.patchValue({ equipamentoId: '' });
+    }
     const gestores = this.gestoresNovaOs;
     const atual = this.novaOsForm.get('gestorId')?.value;
     if (!gestores.some(gestor => gestor.id === atual)) {
@@ -227,6 +249,7 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
       origem: 'AVULSA',
       criticidade: (dados.criticidade as Criticidade) || null,
       local,
+      equipamentoId: dados.equipamentoId || null,
       inspecaoId: '',
       codigoChecklist: '',
       descricaoChecklist: '',
@@ -301,8 +324,16 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
     return (a || '').trim().toLocaleUpperCase('pt-BR') === (b || '').trim().toLocaleUpperCase('pt-BR');
   }
 
-  /** Título da OS na lista: o item do checklist ou, na avulsa, o local/equipamento. */
+  /** OS avulsa ou preventiva: não vem de um item de checklist. */
+  semChecklist(solicitacao: SolicitacaoOs): boolean {
+    return solicitacao.origem === 'AVULSA' || solicitacao.origem === 'PREVENTIVA';
+  }
+
+  /** Título da OS na lista: o item do checklist ou, na avulsa/preventiva, o local/equipamento. */
   tituloOs(solicitacao: SolicitacaoOs): string {
+    if (solicitacao.origem === 'PREVENTIVA') {
+      return `${solicitacao.numero} · Preventiva · ${solicitacao.local || 'equipamento'}`;
+    }
     return solicitacao.origem === 'AVULSA'
       ? `${solicitacao.numero} · OS avulsa · ${solicitacao.local || 'local não informado'}`
       : `${solicitacao.numero} · Checklist ${solicitacao.codigoChecklist} · item ${solicitacao.item}`;
@@ -392,9 +423,9 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
     try {
       const fotoAntes = await this.obterFotoParaImpressao(solicitacao, 'antes');
       const fotoDepois = await this.obterFotoParaImpressao(solicitacao, 'depois');
-      const avulsa = solicitacao.origem === 'AVULSA';
+      const avulsa = this.semChecklist(solicitacao);
       const subtitulo = avulsa
-        ? `OS avulsa (corretiva) · ${this.escaparHtml(solicitacao.local || 'Local não informado')}`
+        ? `${solicitacao.origem === 'PREVENTIVA' ? 'OS preventiva (plano de manutenção)' : 'OS avulsa (corretiva)'} · ${this.escaparHtml(solicitacao.local || 'Local não informado')}`
         : `Checklist ${this.escaparHtml(solicitacao.codigoChecklist)} · Revisão ${this.escaparHtml(solicitacao.revisaoChecklist || '-')} · Item ${this.escaparHtml(solicitacao.item)}`;
       const identificacao = avulsa
         ? [

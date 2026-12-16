@@ -1,0 +1,149 @@
+<ion-header>
+  <ion-toolbar color="primary">
+    <ion-buttons slot="start">
+      <ion-menu-button></ion-menu-button>
+    </ion-buttons>
+    <ion-title>Manutenção preventiva</ion-title>
+    <ion-buttons slot="end">
+      @if (podeCadastrar || podeEditar) {
+        <ion-button (click)="gerarAgora()" [disabled]="gerando" title="Abrir agora as OS dos planos na antecedência">
+          <ion-icon slot="start" name="build-outline"></ion-icon> Gerar OS
+        </ion-button>
+      }
+      @if (podeCadastrar) {
+        <ion-button (click)="abrirFormulario()">
+          <ion-icon slot="icon-only" name="add-outline"></ion-icon>
+        </ion-button>
+      }
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="ion-padding">
+  <section class="contadores" aria-label="Situação dos planos ativos">
+    <div><strong>{{ quantidade('VENCIDO') }}</strong><span>⛔ Vencidos</span></div>
+    <div><strong>{{ quantidade('PROXIMO') }}</strong><span>⚠️ Na antecedência</span></div>
+    <div><strong>{{ quantidade('EM_DIA') }}</strong><span>✅ Em dia</span></div>
+  </section>
+
+  <p class="dica">
+    O sistema abre a OS preventiva sozinho quando faltam os dias de antecedência para o vencimento
+    (verificação a cada hora). Ao concluir a OS, a próxima data passa a contar da conclusão.
+  </p>
+
+  <ion-searchbar appUppercase placeholder="Buscar por plano, TAG ou setor" (ionInput)="pesquisar($event)"></ion-searchbar>
+  <ion-segment [value]="filtro" (ionChange)="mudarFiltro($event)">
+    <ion-segment-button value="TODOS"><ion-label>Ativos</ion-label></ion-segment-button>
+    <ion-segment-button value="ATENCAO"><ion-label>Atenção</ion-label></ion-segment-button>
+    <ion-segment-button value="INATIVOS"><ion-label>Inativos</ion-label></ion-segment-button>
+  </ion-segment>
+
+  @if (erroCarregamento) {
+    <ion-note color="danger" class="bloco">{{ erroCarregamento }}</ion-note>
+  }
+  @if (carregando) {
+    <p class="vazio">Carregando planos...</p>
+  } @else if (!planosFiltrados.length) {
+    <p class="vazio">Nenhum plano encontrado.@if (podeCadastrar) { Use o botão + para cadastrar.}</p>
+  } @else {
+    <ion-list lines="full">
+      @for (plano of planosFiltrados; track plano.id) {
+        <ion-item>
+          <ion-label class="ion-text-wrap">
+            <h2><strong>{{ plano.equipamentoTag }}</strong> · {{ plano.titulo }}</h2>
+            <p>{{ plano.equipamentoDescricao }} · {{ plano.setor }}</p>
+            <p>A cada {{ plano.intervaloDias }} dia(s) · próxima {{ formatarData(plano.proximaData) }} ·
+              última {{ formatarData(plano.ultimaExecucao) }}</p>
+            @if (plano.tarefas) { <p class="tarefas">{{ plano.tarefas }}</p> }
+            <div class="marcas">
+              <ion-badge [color]="corSituacao(plano)">{{ rotuloSituacao(plano) }}</ion-badge>
+              @if (plano.osAberta) {
+                <ion-badge color="primary">OS {{ plano.osAberta.numero }} aberta</ion-badge>
+              }
+              @if (plano.criticidade) {
+                <ion-badge color="medium">{{ rotuloCriticidade(plano.criticidade) }}</ion-badge>
+              }
+            </div>
+            @if (plano.erroGeracao) {
+              <ion-note color="danger">⚠️ {{ plano.erroGeracao }}</ion-note>
+            }
+          </ion-label>
+          <ion-buttons slot="end">
+            @if (podeEditar) {
+              <ion-button (click)="abrirFormulario(plano)" title="Editar">
+                <ion-icon slot="icon-only" name="create-outline"></ion-icon>
+              </ion-button>
+            }
+            @if (podeExcluir) {
+              <ion-button color="danger" (click)="confirmarExclusao(plano)" title="Excluir">
+                <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+              </ion-button>
+            }
+          </ion-buttons>
+        </ion-item>
+      }
+    </ion-list>
+  }
+
+  <ion-modal [isOpen]="formularioAberto" (didDismiss)="fecharFormulario()">
+    <ng-template>
+      <ion-header>
+        <ion-toolbar color="primary">
+          <ion-title>{{ planoEmEdicao ? 'Editar plano' : 'Novo plano preventivo' }}</ion-title>
+          <ion-buttons slot="end"><ion-button (click)="fecharFormulario()">Fechar</ion-button></ion-buttons>
+        </ion-toolbar>
+      </ion-header>
+      <ion-content class="ion-padding">
+        <form [formGroup]="formulario" (ngSubmit)="salvar()">
+          <ion-item>
+            <ion-select label="Equipamento" label-placement="stacked" interface="popover" formControlName="equipamentoId"
+              placeholder="Escolha o equipamento" (ionChange)="aoTrocarEquipamento()">
+              @for (equipamento of equipamentos; track equipamento.id) {
+                <ion-select-option [value]="equipamento.id">{{ equipamento.tag }} · {{ equipamento.descricao }}</ion-select-option>
+              }
+            </ion-select>
+          </ion-item>
+          <ion-item>
+            <ion-input appUppercase label="Título" label-placement="stacked" formControlName="titulo"
+              placeholder="Ex.: TROCA DE ÓLEO E FILTROS"></ion-input>
+          </ion-item>
+          <ion-item>
+            <ion-textarea appUppercase label="Tarefas / instruções" label-placement="stacked" formControlName="tarefas"
+              rows="3" autoGrow="true" placeholder="O que deve ser feito (vai na OS)"></ion-textarea>
+          </ion-item>
+          <div class="linha-numeros">
+            <ion-item>
+              <ion-input type="number" label="A cada (dias)" label-placement="stacked" formControlName="intervaloDias"></ion-input>
+            </ion-item>
+            <ion-item>
+              <ion-input type="number" label="Abrir OS com (dias) de antecedência" label-placement="stacked" formControlName="antecedenciaDias"></ion-input>
+            </ion-item>
+          </div>
+          <ion-item>
+            <ion-input type="date" label="Próxima execução" label-placement="stacked" formControlName="proximaData"></ion-input>
+          </ion-item>
+          <ion-item>
+            <ion-select label="Gestor que recebe a OS" label-placement="stacked" interface="popover" formControlName="gestorId">
+              <ion-select-option value="">Primeiro gestor ativo do setor</ion-select-option>
+              @for (gestor of gestoresDoEquipamento; track gestor.id) {
+                <ion-select-option [value]="gestor.id">{{ gestor.nome }}</ion-select-option>
+              }
+            </ion-select>
+          </ion-item>
+          <ion-item>
+            <ion-select label="Criticidade" label-placement="stacked" interface="popover" formControlName="criticidade">
+              <ion-select-option value="">Sem criticidade</ion-select-option>
+              @for (criticidade of criticidades; track criticidade.valor) {
+                <ion-select-option [value]="criticidade.valor">{{ criticidade.rotulo }}</ion-select-option>
+              }
+            </ion-select>
+          </ion-item>
+          <ion-item>
+            <ion-toggle formControlName="ativo" justify="space-between">Plano ativo</ion-toggle>
+          </ion-item>
+          <ion-button expand="block" type="submit" class="salvar">Salvar plano</ion-button>
+        </form>
+      </ion-content>
+    </ng-template>
+  </ion-modal>
+</ion-content>

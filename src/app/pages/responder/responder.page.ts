@@ -605,6 +605,11 @@ export class ResponderPage implements OnInit {
       numero: this.gestorOsStorage.gerarProximoNumero(),
       origem: 'CHECKLIST',
       criticidade: (dados.criticidade as Criticidade) || null,
+      // Equipamento do pré-uso (mesmo setor da OS): alimenta MTBF/MTTR.
+      equipamentoId: this.equipamentoSelecionado &&
+        this.normalizarArea(this.equipamentoSelecionado.setor) === this.normalizarArea(checklist.setor || '')
+        ? this.equipamentoSelecionado.id
+        : null,
       inspecaoId: this.obterInspecaoEmAndamentoId(checklist.codigo),
       codigoChecklist: checklist.codigo,
       descricaoChecklist: normalizarTextoMaiusculo(checklist.descricao),

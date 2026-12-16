@@ -110,15 +110,21 @@ export interface AcompanhamentoOs {
 }
 
 /** CHECKLIST = aberta por item não conforme; AVULSA = corretiva aberta direto na tela de OS. */
-export type OrigemOs = 'CHECKLIST' | 'AVULSA';
+/** CHECKLIST e AVULSA são corretivas; PREVENTIVA é aberta pelo plano de manutenção. */
+export type OrigemOs = 'CHECKLIST' | 'AVULSA' | 'PREVENTIVA';
 
 export interface SolicitacaoOs {
   id: string;
   numero: string;
   origem?: OrigemOs;
   criticidade?: Criticidade | null;
-  /** Local ou equipamento (OS avulsa). */
+  /** Local ou equipamento (OS avulsa e preventiva). */
   local?: string;
+  /** Equipamento cadastrado (alimenta MTBF/MTTR). */
+  equipamentoId?: string | null;
+  equipamentoTag?: string;
+  /** Plano preventivo que abriu a OS. */
+  planoId?: string | null;
   inspecaoId: string;
   codigoChecklist: string;
   descricaoChecklist: string;
