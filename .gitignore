@@ -76,3 +76,6 @@ Thumbs.db
 /desktop/node_modules
 /desktop/dist
 /desktop/app
+
+# Segredos da API (senha do banco, JWT, SMTP)
+/server/.env
