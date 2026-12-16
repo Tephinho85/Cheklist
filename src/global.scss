@@ -237,6 +237,8 @@ ion-header > ion-toolbar {
 // ============================================================================
 .footer-action {
   padding: 12px 16px;
+  // Deixa o botão acima da barra de navegação do Android (◀ ● ■) e da barra de gestos.
+  padding-bottom: calc(12px + var(--ion-safe-area-bottom, 0px));
   background-color: #ffffff;
   border-top: 1px solid $border-color;
 
@@ -363,4 +365,17 @@ ion-textarea::part(native),
 ion-searchbar::part(input),
 ion-select::part(text) {
   text-transform: uppercase;
+}
+
+/* ============================================================================
+   ÁREA SEGURA INFERIOR (CELULAR)
+   O fim das listas e formulários não fica escondido atrás da barra de
+   navegação do Android. Em computadores o valor é 0 e nada muda.
+   ============================================================================ */
+ion-content {
+  --padding-bottom: var(--ion-safe-area-bottom, 0px);
+}
+
+ion-content.ion-padding {
+  --padding-bottom: calc(var(--ion-padding, 16px) + var(--ion-safe-area-bottom, 0px));
 }
