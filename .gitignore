@@ -68,3 +68,11 @@ testem.log
 # System files
 .DS_Store
 Thumbs.db
+
+# APKs gerados
+/apk
+
+# App desktop (Windows) gerado
+/desktop/node_modules
+/desktop/dist
+/desktop/app
