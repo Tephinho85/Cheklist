@@ -34,6 +34,7 @@ function criarJanela() {
     title: 'Checklist Digital',
     icon: path.join(__dirname, 'build', 'icon.ico'),
     autoHideMenuBar: true,
+    show: false,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -50,7 +51,33 @@ function criarJanela() {
     return { action: 'deny' };
   });
 
+  // Abre maximizada (ocupando a tela toda); só mostra depois de maximizar para não "piscar" pequena.
+  janela.once('ready-to-show', () => {
+    janela.maximize();
+    janela.show();
+  });
+
+  // Janelas de impressão/PDF também abrem maximizadas.
+  janela.webContents.on('did-create-window', (filha) => {
+    filha.maximize();
+    ativarTelaCheia(filha);
+  });
+
+  ativarTelaCheia(janela);
   void janela.loadURL(START_URL);
+}
+
+// F11 alterna a tela cheia (sem barra de título e sem barra de tarefas); Esc sai dela.
+function ativarTelaCheia(janela) {
+  janela.webContents.on('before-input-event', (evento, input) => {
+    if (input.type !== 'keyDown') return;
+    if (input.key === 'F11') {
+      janela.setFullScreen(!janela.isFullScreen());
+      evento.preventDefault();
+    } else if (input.key === 'Escape' && janela.isFullScreen()) {
+      janela.setFullScreen(false);
+    }
+  });
 }
 
 if (!app.requestSingleInstanceLock()) {

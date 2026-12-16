@@ -323,7 +323,7 @@ T("O Checklist Digital tem as mesmas telas e os mesmos dados em qualquer forma d
   "delas aparece nas outras, porque as informações ficam no servidor da empresa.")
 table(["Forma de uso", "Arquivo de instalação", "Requisitos"], [
     ["<b>Celular ou tablet Android</b>", "Checklist-Digital-v01.05.00-2026.apk", "Android 7.0 ou mais recente. Câmera para ler o QR dos equipamentos e tirar fotos."],
-    ["<b>Computador Windows</b>", "Checklist-Digital-Setup-1.4.12.exe", "Windows 10 ou 11 (64 bits) com internet."],
+    ["<b>Computador Windows</b>", "Checklist-Digital-Setup-1.5.0.exe", "Windows 10 ou 11 (64 bits) com internet."],
     ["<b>Navegador</b>", "Não precisa instalar.", "Link fornecido pela empresa (Chrome ou Edge recomendados)."],
 ], [45, 68, 57])
 T("Os arquivos de instalação são distribuídos pela TI ou pelo responsável pelo sistema (por e-mail, pasta "
@@ -349,7 +349,7 @@ box("Permissão da câmera", "Na primeira vez que você ler um QR ou tirar uma f
 
 H2("3.4 Instalar no computador Windows")
 steps([
-    "Copie o arquivo <b>Checklist-Digital-Setup-1.4.12.exe</b> para o computador (por exemplo, para a pasta <b>Downloads</b>) e dê dois cliques nele.",
+    "Copie o arquivo <b>Checklist-Digital-Setup-1.5.0.exe</b> para o computador (por exemplo, para a pasta <b>Downloads</b>) e dê dois cliques nele.",
     "Se aparecer a tela azul <i>“O Windows protegeu o computador”</i>, clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>. O aviso aparece porque o instalador é interno da empresa.",
     "Se o instalador perguntar para quem instalar, escolha <b>Somente para mim</b>. Assim não é preciso senha de administrador.",
     "Confirme a pasta de instalação (a sugerida pode ser mantida) e clique em <b>Instalar</b>.",

@@ -82,7 +82,7 @@ O Checklist Digital tem as mesmas telas e os mesmos dados em qualquer forma de u
 | Forma de uso | Arquivo de instalação | Requisitos |
 | --- | --- | --- |
 | **Celular ou tablet Android** | Checklist-Digital-v01.05.00-2026.apk | Android 7.0 ou mais recente. Câmera para ler o QR dos equipamentos e tirar fotos. |
-| **Computador Windows** | Checklist-Digital-Setup-1.4.12.exe | Windows 10 ou 11 (64 bits) com internet. |
+| **Computador Windows** | Checklist-Digital-Setup-1.5.0.exe | Windows 10 ou 11 (64 bits) com internet. |
 | **Navegador** | Não precisa instalar. | Link fornecido pela empresa (Chrome ou Edge recomendados). |
 
 Os arquivos de instalação são distribuídos pela TI ou pelo responsável pelo sistema (por e-mail, pasta compartilhada, Drive ou mensagem). Instale apenas arquivos recebidos por esses canais oficiais.
@@ -113,7 +113,7 @@ Como o aplicativo é da empresa e não está na Play Store, a instalação é fe
 
 ### 3.4 Instalar no computador Windows
 
-1. Copie o arquivo **Checklist-Digital-Setup-1.4.12.exe** para o computador (por exemplo, para a pasta **Downloads**) e dê dois cliques nele.
+1. Copie o arquivo **Checklist-Digital-Setup-1.5.0.exe** para o computador (por exemplo, para a pasta **Downloads**) e dê dois cliques nele.
 2. Se aparecer a tela azul *“O Windows protegeu o computador”*, clique em **Mais informações** e depois em **Executar assim mesmo**. O aviso aparece porque o instalador é interno da empresa.
 3. Se o instalador perguntar para quem instalar, escolha **Somente para mim**. Assim não é preciso senha de administrador.
 4. Confirme a pasta de instalação (a sugerida pode ser mantida) e clique em **Instalar**.
