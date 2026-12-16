@@ -22,10 +22,47 @@ export function opcaoNaoSeAplica(opcao: unknown): boolean {
   return TEXTOS_NAO_SE_APLICA.has(chave(opcao));
 }
 
-/** Diz se a resposta dada ao item deve gerar OS (não conformidade). */
+/** Converte "12,5" ou 12.5 em número; vazio ou texto inválido viram null. */
+export function paraNumero(valor: unknown): number | null {
+  if (valor === null || valor === undefined || String(valor).trim() === '') return null;
+  const numero = Number(String(valor).trim().replace(',', '.'));
+  return Number.isFinite(numero) ? numero : null;
+}
+
+/** Item numérico com mínimo e/ou máximo definidos. */
+export function possuiLimites(item: ItemChecklist | null | undefined): boolean {
+  return !!item && item.tipoResposta === 'Numero' &&
+    (paraNumero(item.limiteMinimo) !== null || paraNumero(item.limiteMaximo) !== null);
+}
+
+/** Texto da faixa aceitável (ex.: "28 a 35 PSI", "mínimo 10 %"). */
+export function descreverFaixa(item: ItemChecklist): string {
+  const minimo = paraNumero(item.limiteMinimo);
+  const maximo = paraNumero(item.limiteMaximo);
+  const unidade = item.unidade ? ` ${item.unidade}` : '';
+  if (minimo !== null && maximo !== null) return `${minimo} a ${maximo}${unidade}`;
+  if (minimo !== null) return `mínimo ${minimo}${unidade}`;
+  if (maximo !== null) return `máximo ${maximo}${unidade}`;
+  return '';
+}
+
+function foraDaFaixa(item: ItemChecklist, valor: unknown): boolean {
+  const numero = paraNumero(valor);
+  if (numero === null) return false;
+  const minimo = paraNumero(item.limiteMinimo);
+  const maximo = paraNumero(item.limiteMaximo);
+  return (minimo !== null && numero < minimo) || (maximo !== null && numero > maximo);
+}
+
+/**
+ * Diz se a resposta dada ao item deve gerar OS (não conformidade).
+ * A mesma regra existe no servidor (server/src/regras.js), que decide o bloqueio de equipamentos.
+ */
 export function respostaNaoConforme(item: ItemChecklist | null | undefined, valor: unknown): boolean {
+  if (!item) return false;
+  if (item.tipoResposta === 'Numero') return foraDaFaixa(item, valor);
   const resposta = chave(valor);
-  if (!resposta || !item) return false;
+  if (!resposta) return false;
   if (item.tipoResposta !== 'Selecao' && item.tipoResposta !== 'Radio') return false;
 
   // Checklists antigos (sem a marcação por opção) seguem a regra de sempre.
@@ -35,10 +72,14 @@ export function respostaNaoConforme(item: ItemChecklist | null | undefined, valo
 
 /**
  * Classifica a resposta para as colunas C / NC / NA do relatório.
- * Números e textos livres não têm classificação (retorna null).
+ * Números com faixa definida são OK ou NC; números sem faixa e textos livres não têm classificação.
  */
 export function classificarResposta(item: ItemChecklist, valor: unknown): Classificacao | null {
   if (!chave(valor)) return null;
+  if (possuiLimites(item)) {
+    if (paraNumero(valor) === null) return null;
+    return foraDaFaixa(item, valor) ? 'NAO_CONFORME' : 'CONFORME';
+  }
   if (item.tipoResposta !== 'Selecao' && item.tipoResposta !== 'Radio') return null;
   if (respostaNaoConforme(item, valor)) return 'NAO_CONFORME';
   if (opcaoNaoSeAplica(valor)) return 'NAO_SE_APLICA';

@@ -10,10 +10,13 @@ import {
   AlertController, ToastController 
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { cameraOutline, copyOutline, createOutline, trashOutline, saveOutline, chevronDownOutline, printOutline, timeOutline, searchOutline, closeOutline } from 'ionicons/icons';
+import { cameraOutline, copyOutline, createOutline, trashOutline, saveOutline, chevronDownOutline, printOutline, timeOutline, searchOutline, closeOutline, qrCodeOutline } from 'ionicons/icons';
 import { DadosRelatorioChecklist, PdfService, RespostaRelatorio } from '../../services/pdf.service';
 import { SetorService } from '../../services/setor.service';
-import { respostaNaoConforme } from '../../utils/conformidade';
+import { descreverFaixa, possuiLimites, respostaNaoConforme } from '../../utils/conformidade';
+import { Equipamento } from '../../models/equipamento.model';
+import { EquipamentoService } from '../../services/equipamento.service';
+import { LeitorQrComponent } from '../../components/leitor-qr/leitor-qr.component';
 import { ChecklistStorageService } from '../../services/checklist-storage.service';
 import { CRITICIDADES, Checklist, Criticidade, GestorArea, HistoricoInspecao, ItemChecklist, SolicitacaoOs } from '../../models/checklist.model';
 import { OsPhotoStorageService } from '../../services/os-photo-storage.service';
@@ -32,6 +35,7 @@ import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
     CommonModule,
     ReactiveFormsModule,
     UppercaseInputDirective,
+    LeitorQrComponent,
     IonHeader, IonContent, IonFooter, IonSelect, IonSelectOption, 
     IonInput, IonRadio, IonRadioGroup, IonItem, IonToolbar, IonTitle,
     IonButtons, IonMenuButton, IonProgressBar, IonButton, IonIcon, IonSpinner, IonNote, IonLabel,
@@ -70,13 +74,20 @@ export class ResponderPage implements OnInit {
   private authService = inject(AuthService);
   private setorService = inject(SetorService);
   private photoStorage = inject(OsPhotoStorageService);
+  private equipamentoService = inject(EquipamentoService);
+  readonly descreverFaixa = descreverFaixa;
+  readonly possuiLimites = possuiLimites;
+  /** Equipamentos dos setores do usuário (para checklists de pré-uso). */
+  equipamentos: Equipamento[] = [];
+  equipamentoSelecionadoId: string | null = null;
+  leitorQrAberto = false;
   readonly criticidades = CRITICIDADES;
   /** Foto da não conformidade escolhida no modal da OS (enviada depois que a OS é criada). */
   fotoNaoConformidade: File | null = null;
   urlPreviaFoto: string | null = null;
   
   constructor() {
-    addIcons({ cameraOutline, copyOutline, createOutline, trashOutline, saveOutline, chevronDownOutline, printOutline, timeOutline, searchOutline, closeOutline });
+    addIcons({ cameraOutline, copyOutline, createOutline, trashOutline, saveOutline, chevronDownOutline, printOutline, timeOutline, searchOutline, closeOutline, qrCodeOutline });
   }
 
   async ionViewWillEnter() {
@@ -116,6 +127,7 @@ export class ResponderPage implements OnInit {
     const usuario = this.authService.getUsuarioLogado();
     this.pdfService.gerarChecklistPdf(checklist, {
       ...this.dadosDoSetorParaPdf(checklist.setor),
+      equipamento: this.descricaoEquipamento(this.equipamentoSelecionado),
       responsavel: normalizarTextoMaiusculo(usuario?.nome),
       matricula: normalizarTextoMaiusculo(usuario?.login),
       data: new Date().toLocaleDateString('pt-BR'),
@@ -158,6 +170,7 @@ export class ResponderPage implements OnInit {
       this.changeDetector.markForCheck();
       // Setores só personalizam o PDF; se falharem, o relatório usa os textos genéricos.
       void this.setorService.listar().catch(error => console.error('Erro ao carregar setores:', error));
+      void this.carregarEquipamentos();
       try {
         this.gestores = await this.gestorOsStorage.getGestores();
         this.changeDetector.markForCheck();
@@ -174,6 +187,72 @@ export class ResponderPage implements OnInit {
       this.changeDetector.markForCheck();
       await this.exibirToastAviso(error.error?.error || 'Não foi possível carregar os checklists da API.');
     }
+  }
+
+  async carregarEquipamentos(): Promise<void> {
+    try {
+      this.equipamentos = await this.equipamentoService.listar();
+    } catch (error) {
+      console.error('Erro ao carregar equipamentos:', error);
+      this.equipamentos = [];
+    }
+    this.changeDetector.markForCheck();
+  }
+
+  get ehPreUso(): boolean {
+    return this.checklistAtual?.tipo === 'PRE_USO';
+  }
+
+  /** Equipamentos ativos do setor do checklist; os ligados a este checklist aparecem primeiro. */
+  get equipamentosDoChecklist(): Equipamento[] {
+    const checklist = this.checklistAtual;
+    if (!checklist) return [];
+    return this.equipamentos
+      .filter(equipamento => equipamento.ativo &&
+        (equipamento.checklistCodigo === checklist.codigo || equipamento.setor === checklist.setor))
+      .sort((a, b) =>
+        Number(b.checklistCodigo === checklist.codigo) - Number(a.checklistCodigo === checklist.codigo) ||
+        a.tag.localeCompare(b.tag));
+  }
+
+  get equipamentoSelecionado(): Equipamento | undefined {
+    return this.equipamentos.find(equipamento => equipamento.id === this.equipamentoSelecionadoId);
+  }
+
+  selecionarEquipamento(event: CustomEvent<{ value?: string | null }>): void {
+    this.equipamentoSelecionadoId = event.detail.value || null;
+  }
+
+  abrirLeitorQr(): void {
+    this.leitorQrAberto = true;
+  }
+
+  fecharLeitorQr(): void {
+    this.leitorQrAberto = false;
+  }
+
+  /** QR lido: escolhe o equipamento e abre o checklist ligado a ele. */
+  async aoLerQr(texto: string): Promise<void> {
+    this.fecharLeitorQr();
+    if (!this.equipamentos.length) await this.carregarEquipamentos();
+    const equipamento = EquipamentoService.porTag(this.equipamentos, texto);
+    if (!equipamento) {
+      await this.exibirToastAviso(`Nenhum equipamento com a TAG "${texto}" nos seus setores.`);
+      return;
+    }
+    const checklist = this.checklistsCollection.find(item => item.codigo === equipamento.checklistCodigo);
+    if (checklist && checklist.codigo !== this.checklistSelecionado) {
+      this.checklistSelecionado = checklist.codigo;
+      this.construirFormularioExecucao();
+    } else if (!checklist) {
+      await this.exibirToastAviso(`${equipamento.tag} não tem checklist ligado. Escolha o checklist manualmente.`);
+    }
+    this.equipamentoSelecionadoId = equipamento.id;
+    this.changeDetector.markForCheck();
+  }
+
+  private descricaoEquipamento(equipamento?: Equipamento | null): string {
+    return equipamento ? `${equipamento.tag} · ${equipamento.descricao}` : '';
   }
 
   get checklistAtual(): Checklist | undefined {
@@ -225,6 +304,7 @@ export class ResponderPage implements OnInit {
 
   selecionarChecklistPelaPesquisa(codigo: string) {
     this.checklistSelecionado = codigo;
+    this.equipamentoSelecionadoId = null;
     this.construirFormularioExecucao();
     this.fecharPesquisa();
   }
@@ -684,6 +764,10 @@ export class ResponderPage implements OnInit {
   async salvarChecklist() {
     const currentChecklist = this.checklistAtual;
     if (!currentChecklist) return;
+    if (currentChecklist.tipo === 'PRE_USO' && !this.equipamentoSelecionado) {
+      await this.exibirToastAviso('Checklist de pré-uso: escolha o equipamento ou leia o QR da etiqueta antes de gravar.');
+      return;
+    }
 
     const itemSemOs = currentChecklist.itens.find(item =>
       item.tipoResposta &&
@@ -737,6 +821,7 @@ export class ResponderPage implements OnInit {
       revisao: currentChecklist.revisao,
       dataExecucao: new Date().toISOString(),
       responsavel: normalizarTextoMaiusculo(this.authService.getUsuarioLogado()?.nome || 'Usuário não identificado'),
+      equipamentoId: this.equipamentoSelecionado?.id || null,
       observacoesRonda: normalizarTextoMaiusculo(this.checklistForm.get('observacoesRonda')?.value),
       ordensServico: normalizarTextoMaiusculo(this.checklistForm.get('ordensServico')?.value),
       respostas: currentChecklist.itens
@@ -756,17 +841,43 @@ export class ResponderPage implements OnInit {
     };
 
     try {
-      await this.storageService.saveInspecao(resultadoInspecao);
+      const salva = await this.storageService.saveInspecao(resultadoInspecao);
       this.inspecoesEmAndamento.delete(currentChecklist.codigo);
-      const toast = await this.toastController.create({ message: 'Inspeção gravada e finalizada com sucesso!', duration: 2500, color: 'success', position: 'top' });
-      await toast.present();
-      
       this.limparRespostas();
+      this.equipamentoSelecionadoId = null;
+      await this.mostrarResultadoEquipamento(ChecklistStorageService.resultadoEquipamento(salva));
     } catch (error) {
       console.error('Erro ao gravar inspeção:', error);
       const toast = await this.toastController.create({ message: 'Erro ao salvar inspeção no banco de dados.', duration: 3000, color: 'danger', position: 'top' });
       await toast.present();
     }
+  }
+
+  /** Depois de gravar: alerta de bloqueio (se houver) ou confirmação da inspeção. */
+  private async mostrarResultadoEquipamento(resultado: ReturnType<typeof ChecklistStorageService.resultadoEquipamento>): Promise<void> {
+    if (resultado) {
+      const indice = this.equipamentos.findIndex(item => item.id === resultado.equipamento.id);
+      if (indice >= 0) this.equipamentos[indice] = resultado.equipamento;
+    }
+    if (resultado?.equipamento.situacao === 'BLOQUEADO') {
+      const itens = resultado.itensReprovados.map(item => `• ${item.item} ${item.descricao}`).join('\n');
+      const alert = await this.alertController.create({
+        header: 'EQUIPAMENTO BLOQUEADO',
+        subHeader: `${resultado.equipamento.tag} — NÃO UTILIZAR`,
+        message: resultado.bloqueouAgora
+          ? `Itens críticos não conformes:\n${itens}\n\nO equipamento só volta a ser usado após a liberação.`
+          : `Este equipamento já estava bloqueado: ${resultado.equipamento.motivoBloqueio || ''}`,
+        cssClass: 'alerta-bloqueio',
+        buttons: ['Entendi']
+      });
+      await alert.present();
+      return;
+    }
+    const mensagem = resultado
+      ? `Pré-uso aprovado: ${resultado.equipamento.tag} liberado para uso.`
+      : 'Inspeção gravada e finalizada com sucesso!';
+    const toast = await this.toastController.create({ message: mensagem, duration: 3000, color: 'success', position: 'top' });
+    await toast.present();
   }
 
   obterResumoOrdensServico(codigoChecklist: string): string {
@@ -850,6 +961,7 @@ export class ResponderPage implements OnInit {
 
     this.pdfService.gerarChecklistPdf(checklist, {
       ...this.dadosDoSetorParaPdf(inspecao.area || checklist.setor),
+      equipamento: inspecao.equipamentoTag ? `${inspecao.equipamentoTag} · ${inspecao.equipamentoDescricao || ''}` : '',
       responsavel: normalizarTextoMaiusculo(inspecao.responsavel),
       matricula: normalizarTextoMaiusculo(inspecao.responsavelMatricula),
       data: new Date(inspecao.dataExecucao).toLocaleDateString('pt-BR'),
@@ -861,6 +973,7 @@ export class ResponderPage implements OnInit {
 
   restaurarInspecaoDoHistorico(inspecao: HistoricoInspecao) {
     this.checklistSelecionado = inspecao.codigoChecklist;
+    this.equipamentoSelecionadoId = inspecao.equipamentoId || null;
     if (inspecao.id) {
       this.inspecoesEmAndamento.set(inspecao.codigoChecklist, inspecao.id);
       if (inspecao.ordensServico) this.inspecoesSemResumoOs.delete(inspecao.id);

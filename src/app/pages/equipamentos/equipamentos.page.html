@@ -1,0 +1,230 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-menu-button></ion-menu-button>
+    </ion-buttons>
+    <ion-title>Equipamentos</ion-title>
+    <ion-buttons slot="end">
+      <ion-button aria-label="Ler QR de um equipamento" title="Ler QR" (click)="abrirLeitor()">
+        <ion-icon slot="icon-only" name="qr-code-outline"></ion-icon>
+      </ion-button>
+      <ion-button aria-label="Imprimir etiquetas da lista" title="Imprimir etiquetas" (click)="imprimirEtiquetas(equipamentosFiltrados)">
+        <ion-icon slot="icon-only" name="print-outline"></ion-icon>
+      </ion-button>
+      @if (podeCadastrar) {
+        <ion-button aria-label="Cadastrar equipamento" title="Novo equipamento" (click)="abrirNovo()">
+          <ion-icon slot="icon-only" name="add-outline"></ion-icon>
+        </ion-button>
+      }
+    </ion-buttons>
+  </ion-toolbar>
+  <ion-toolbar>
+    <ion-searchbar placeholder="Buscar por TAG, descrição, setor ou local" [debounce]="200"
+      (ionInput)="filtrar($event)"></ion-searchbar>
+  </ion-toolbar>
+  <ion-toolbar>
+    <ion-segment [value]="filtro" (ionChange)="mudarFiltro($event)">
+      <ion-segment-button value="TODOS">Todos ({{ equipamentos.length }})</ion-segment-button>
+      <ion-segment-button value="BLOQUEADOS">Bloqueados ({{ quantidadeBloqueados }})</ion-segment-button>
+    </ion-segment>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  @if (erroCarregamento) {
+    <ion-item color="danger" lines="none"><ion-label>{{ erroCarregamento }}</ion-label></ion-item>
+  }
+  @if (carregando) {
+    <ion-item lines="none"><ion-label class="ion-text-center">Carregando equipamentos...</ion-label></ion-item>
+  }
+
+  <ion-list>
+    @for (equipamento of equipamentosFiltrados; track equipamento.id) {
+      <ion-item [class.bloqueado]="equipamento.situacao === 'BLOQUEADO'">
+        <ion-icon slot="start" [name]="equipamento.situacao === 'BLOQUEADO' ? 'lock-closed-outline' : 'construct-outline'"
+          [color]="equipamento.situacao === 'BLOQUEADO' ? 'danger' : 'medium'" aria-hidden="true"></ion-icon>
+        <ion-label class="ion-text-wrap">
+          <h2>{{ equipamento.tag }} · {{ equipamento.descricao }}</h2>
+          <p>{{ equipamento.setor }}{{ equipamento.local ? ' · ' + equipamento.local : '' }}{{ equipamento.modelo ? ' · ' + equipamento.modelo : '' }}</p>
+          <p>Checklist: {{ descricaoChecklist(equipamento.checklistCodigo) }}</p>
+          @if (equipamento.situacao === 'BLOQUEADO') {
+            <p class="motivo"><strong>Bloqueado:</strong> {{ equipamento.motivoBloqueio }}</p>
+          }
+          <div class="badges">
+            <ion-badge [color]="equipamento.situacao === 'BLOQUEADO' ? 'danger' : 'success'">
+              {{ equipamento.situacao === 'BLOQUEADO' ? 'BLOQUEADO — NÃO USAR' : 'Liberado' }}
+            </ion-badge>
+            @if (!equipamento.ativo) { <ion-badge color="medium">Inativo</ion-badge> }
+          </div>
+          <div class="acoes">
+            <ion-button size="small" fill="outline" (click)="abrirDetalhe(equipamento)">Detalhes e histórico</ion-button>
+            @if (podeEditar) {
+              <ion-button size="small" fill="clear" [attr.aria-label]="'Editar ' + equipamento.tag" (click)="abrirEdicao(equipamento)">
+                <ion-icon slot="icon-only" name="create-outline"></ion-icon>
+              </ion-button>
+            }
+            <ion-button size="small" fill="clear" [attr.aria-label]="'Imprimir etiqueta de ' + equipamento.tag"
+              (click)="imprimirEtiquetas([equipamento])">
+              <ion-icon slot="icon-only" name="qr-code-outline"></ion-icon>
+            </ion-button>
+            @if (podeExcluir) {
+              <ion-button size="small" fill="clear" color="danger" [attr.aria-label]="'Excluir ' + equipamento.tag"
+                (click)="excluir(equipamento)">
+                <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+              </ion-button>
+            }
+          </div>
+        </ion-label>
+      </ion-item>
+    } @empty {
+      @if (!carregando && !erroCarregamento) {
+        <ion-item lines="none">
+          <ion-label class="ion-text-center">
+            {{ equipamentos.length ? 'Nenhum equipamento encontrado para o filtro.' : 'Nenhum equipamento cadastrado.' }}
+          </ion-label>
+        </ion-item>
+      }
+    }
+  </ion-list>
+
+  <!-- Cadastro / edição -->
+  <ion-modal [isOpen]="formularioAberto" (didDismiss)="fecharFormulario()">
+    <ng-template>
+      <ion-header>
+        <ion-toolbar>
+          <ion-title>{{ equipamentoEmEdicao ? 'Editar ' + equipamentoEmEdicao.tag : 'Novo equipamento' }}</ion-title>
+          <ion-buttons slot="end"><ion-button (click)="fecharFormulario()">Cancelar</ion-button></ion-buttons>
+        </ion-toolbar>
+      </ion-header>
+      <ion-content>
+        <form [formGroup]="form" (ngSubmit)="salvar()">
+          <ion-list>
+            <ion-item>
+              <ion-label position="stacked">TAG (vai no QR da etiqueta)</ion-label>
+              <ion-input appUppercase formControlName="tag" maxlength="40" placeholder="Ex.: EMP-03"></ion-input>
+            </ion-item>
+            <ion-item>
+              <ion-label position="stacked">Descrição</ion-label>
+              <ion-input appUppercase formControlName="descricao" placeholder="Ex.: EMPILHADEIRA ELÉTRICA 2,5 T"></ion-input>
+            </ion-item>
+            <ion-item>
+              <ion-label position="stacked">Setor</ion-label>
+              <ion-select formControlName="setor" interface="popover" placeholder="Selecione o setor" (ionChange)="aoMudarSetor()">
+                @for (setor of setoresDisponiveis; track setor) {
+                  <ion-select-option [value]="setor">{{ setor }}</ion-select-option>
+                }
+              </ion-select>
+            </ion-item>
+            <ion-item>
+              <ion-label position="stacked">Local</ion-label>
+              <ion-input appUppercase formControlName="local" placeholder="Ex.: EXPEDIÇÃO"></ion-input>
+            </ion-item>
+            <ion-item>
+              <ion-label position="stacked">Modelo / fabricante</ion-label>
+              <ion-input appUppercase formControlName="modelo"></ion-input>
+            </ion-item>
+            <ion-item>
+              <ion-label position="stacked">Nº de série / patrimônio</ion-label>
+              <ion-input appUppercase formControlName="numeroSerie"></ion-input>
+            </ion-item>
+            <ion-item>
+              <ion-label position="stacked">Checklist aberto ao ler o QR</ion-label>
+              <ion-select formControlName="checklistCodigo" interface="popover" placeholder="Nenhum">
+                <ion-select-option value="">Nenhum</ion-select-option>
+                @for (checklist of checklistsDoSetor; track checklist.codigo) {
+                  <ion-select-option [value]="checklist.codigo">
+                    [{{ checklist.codigo }}] {{ checklist.descricao }}{{ checklist.tipo === 'PRE_USO' ? ' (pré-uso)' : '' }}
+                  </ion-select-option>
+                }
+              </ion-select>
+              <ion-note slot="helper">Use um checklist de pré-uso para bloquear o equipamento quando um item crítico falhar.</ion-note>
+            </ion-item>
+            <ion-item>
+              <ion-label>Ativo</ion-label>
+              <ion-toggle formControlName="ativo" slot="end"></ion-toggle>
+            </ion-item>
+          </ion-list>
+          <div class="ion-padding">
+            <ion-button expand="block" type="submit" [disabled]="form.invalid">Salvar equipamento</ion-button>
+          </div>
+        </form>
+      </ion-content>
+    </ng-template>
+  </ion-modal>
+
+  <!-- Detalhe, bloqueio/liberação e histórico -->
+  <ion-modal [isOpen]="detalheAberto" (didDismiss)="fecharDetalhe()">
+    <ng-template>
+      <ion-header>
+        <ion-toolbar>
+          <ion-title>{{ equipamentoDetalhe?.tag }}</ion-title>
+          <ion-buttons slot="end"><ion-button (click)="fecharDetalhe()">Fechar</ion-button></ion-buttons>
+        </ion-toolbar>
+      </ion-header>
+      @if (equipamentoDetalhe; as eq) {
+        <ion-content class="ion-padding">
+          <div class="situacao" [class.situacao-bloqueado]="eq.situacao === 'BLOQUEADO'">
+            <ion-icon [name]="eq.situacao === 'BLOQUEADO' ? 'lock-closed-outline' : 'lock-open-outline'" aria-hidden="true"></ion-icon>
+            <div>
+              <strong>{{ eq.situacao === 'BLOQUEADO' ? 'BLOQUEADO — NÃO UTILIZAR' : 'LIBERADO PARA USO' }}</strong>
+              @if (eq.situacao === 'BLOQUEADO') {
+                <p>{{ eq.motivoBloqueio }}</p>
+                <p><small>Por {{ eq.bloqueadoPor }} em {{ eq.bloqueadoEm | date:'dd/MM/yyyy HH:mm' }}</small></p>
+              }
+            </div>
+          </div>
+
+          <h2>{{ eq.descricao }}</h2>
+          <p>{{ eq.setor }}{{ eq.local ? ' · ' + eq.local : '' }}</p>
+          @if (eq.modelo) { <p>Modelo: {{ eq.modelo }}</p> }
+          @if (eq.numeroSerie) { <p>Nº de série: {{ eq.numeroSerie }}</p> }
+          <p>Checklist: {{ descricaoChecklist(eq.checklistCodigo) }}</p>
+
+          @if (eq.situacao === 'BLOQUEADO' && podeLiberar) {
+            <ion-button expand="block" color="success" (click)="liberar(eq)">
+              <ion-icon slot="start" name="lock-open-outline"></ion-icon> Liberar para uso
+            </ion-button>
+          }
+          @if (eq.situacao === 'BLOQUEADO' && !podeLiberar) {
+            <ion-note color="medium">Somente usuários com a permissão "Liberar equipamento" podem liberar.</ion-note>
+          }
+          @if (eq.situacao === 'LIBERADO' && podeBloquear) {
+            <ion-button expand="block" color="danger" fill="outline" (click)="bloquear(eq)">
+              <ion-icon slot="start" name="lock-closed-outline"></ion-icon> Bloquear
+            </ion-button>
+          }
+
+          <h3>Histórico</h3>
+          <ion-list>
+            @for (evento of eventos; track evento.id) {
+              <ion-item>
+                <ion-label class="ion-text-wrap">
+                  <ion-badge [color]="corEvento(evento)">{{ rotuloEvento(evento) }}</ion-badge>
+                  <h3>{{ evento.descricao }}</h3>
+                  <p>{{ evento.data | date:'dd/MM/yyyy HH:mm' }} · {{ evento.usuario }}</p>
+                </ion-label>
+              </ion-item>
+            } @empty {
+              <ion-item lines="none"><ion-label>Sem registros.</ion-label></ion-item>
+            }
+          </ion-list>
+        </ion-content>
+      }
+    </ng-template>
+  </ion-modal>
+
+  <!-- Leitura de QR -->
+  <ion-modal [isOpen]="leitorAberto" (didDismiss)="fecharLeitor()">
+    <ng-template>
+      <ion-header>
+        <ion-toolbar>
+          <ion-title>Ler QR do equipamento</ion-title>
+          <ion-buttons slot="end"><ion-button (click)="fecharLeitor()">Cancelar</ion-button></ion-buttons>
+        </ion-toolbar>
+      </ion-header>
+      <ion-content class="ion-padding">
+        <app-leitor-qr (lido)="aoLerQr($event)"></app-leitor-qr>
+      </ion-content>
+    </ng-template>
+  </ion-modal>
+</ion-content>

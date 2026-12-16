@@ -61,3 +61,34 @@
   max-height: 220px;
   object-fit: contain;
 }
+
+.equipamento-card {
+  margin-top: 8px;
+}
+
+.aviso-equipamento {
+  margin: 6px 0 0;
+  font-size: 0.85rem;
+  color: var(--ion-color-warning, #ffc409);
+}
+
+.banner-bloqueado {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--ion-color-danger, #eb445a);
+  color: #fff;
+}
+
+.faixa-numero {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  color: var(--ion-color-medium, #92949c);
+
+  &.fora {
+    color: var(--ion-color-danger, #eb445a);
+  }
+}

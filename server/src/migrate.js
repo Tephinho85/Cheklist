@@ -6,6 +6,17 @@ import { hashPassword } from './security.js';
 
 const schemaPath = new URL('../sql/001_schema.sql', import.meta.url);
 
+// Todas as permissões do app (mesma lista de TODAS_PERMISSOES em server.js).
+const TODAS_PERMISSOES = [
+  'RESPONDER_CHECKLIST', 'CADASTRAR_CHECKLIST', 'GERENCIAR_USUARIOS',
+  'GESTORES_AREA', 'ORDENS_SERVICO', 'DASHBOARD_METAS',
+  'EDITAR_CHECKLIST', 'EXCLUIR_CHECKLIST',
+  'EDITAR_GESTOR', 'EXCLUIR_GESTOR',
+  'EDITAR_USUARIO', 'EXCLUIR_USUARIO',
+  'EDITAR_OS', 'EXCLUIR_OS',
+  'EQUIPAMENTOS', 'EDITAR_EQUIPAMENTO', 'EXCLUIR_EQUIPAMENTO', 'LIBERAR_EQUIPAMENTO'
+];
+
 try {
   const schema = await readFile(fileURLToPath(schemaPath), 'utf8');
   await pool.query(schema);
@@ -66,16 +77,10 @@ async function migrarPermissoesDeCadastro() {
      `UPDATE app_users
       SET access_level = 'SUPERVISOR',
           can_sign = TRUE,
-          screen_permissions = ARRAY[
-            'RESPONDER_CHECKLIST', 'CADASTRAR_CHECKLIST', 'GERENCIAR_USUARIOS',
-            'GESTORES_AREA', 'ORDENS_SERVICO', 'DASHBOARD_METAS',
-            'EDITAR_CHECKLIST', 'EXCLUIR_CHECKLIST',
-            'EDITAR_GESTOR', 'EXCLUIR_GESTOR',
-            'EDITAR_USUARIO', 'EXCLUIR_USUARIO',
-            'EDITAR_OS', 'EXCLUIR_OS'
-          ],
+          screen_permissions = $1::TEXT[],
           updated_at = NOW()
-      WHERE login = 'ADMIN'`
+      WHERE login = 'ADMIN'`,
+     [TODAS_PERMISSOES]
   );
 }
 
@@ -91,18 +96,11 @@ async function criarAdministradorInicial() {
        SET access_level = 'SUPERVISOR',
            screen_permissions = ARRAY(
              SELECT DISTINCT permission
-             FROM unnest(screen_permissions || ARRAY[
-               'RESPONDER_CHECKLIST', 'CADASTRAR_CHECKLIST', 'GERENCIAR_USUARIOS',
-               'GESTORES_AREA', 'ORDENS_SERVICO', 'DASHBOARD_METAS',
-               'EDITAR_CHECKLIST', 'EXCLUIR_CHECKLIST',
-               'EDITAR_GESTOR', 'EXCLUIR_GESTOR',
-               'EDITAR_USUARIO', 'EXCLUIR_USUARIO',
-               'EDITAR_OS', 'EXCLUIR_OS'
-             ]) AS permission
+             FROM unnest(screen_permissions || $2::TEXT[]) AS permission
            ),
            updated_at = NOW()
        WHERE login = $1`,
-      [adminLogin]
+      [adminLogin, TODAS_PERMISSOES]
     );
     return;
   }
@@ -119,12 +117,9 @@ async function criarAdministradorInicial() {
     `INSERT INTO app_users
       (id, login, password_hash, name, area, signature_profile, access_level, can_sign, screen_permissions, active)
      VALUES ($1, $2, $3, $4, $5, 'TITULAR', 'SUPERVISOR', TRUE,
-      ARRAY['RESPONDER_CHECKLIST', 'CADASTRAR_CHECKLIST', 'GERENCIAR_USUARIOS',
-        'GESTORES_AREA', 'ORDENS_SERVICO', 'DASHBOARD_METAS',
-        'EDITAR_CHECKLIST', 'EXCLUIR_CHECKLIST', 'EDITAR_GESTOR', 'EXCLUIR_GESTOR',
-        'EDITAR_USUARIO', 'EXCLUIR_USUARIO', 'EDITAR_OS', 'EXCLUIR_OS'], TRUE)
+      $6::TEXT[], TRUE)
      ON CONFLICT (login) DO NOTHING`,
     ['user-' + randomUUID(), adminLogin, passwordHash,
-      BOOTSTRAP_ADMIN_NAME.trim(), BOOTSTRAP_ADMIN_AREA.trim()]
+      BOOTSTRAP_ADMIN_NAME.trim(), BOOTSTRAP_ADMIN_AREA.trim(), TODAS_PERMISSOES]
   );
 }

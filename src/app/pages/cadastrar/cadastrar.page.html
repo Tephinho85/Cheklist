@@ -85,6 +85,13 @@
     </div>
 
     <div class="custom-select-card mb-24">
+      <ion-select label="Tipo de checklist" label-placement="stacked" formControlName="tipo" interface="popover">
+        <ion-select-option value="INSPECAO">Inspeção / ronda</ion-select-option>
+        <ion-select-option value="PRE_USO">Pré-uso de equipamento (pode bloquear o equipamento)</ion-select-option>
+      </ion-select>
+    </div>
+
+    <div class="custom-select-card mb-24">
       <ion-input
         label="Meta mensal de inspeções"
         label-placement="stacked"
@@ -173,6 +180,26 @@
                 }
               </div>
             }
+          }
+
+          @if (itemForm.get('tipoResposta')?.value === 'Numero') {
+            <div class="limites mb-12">
+              <ion-input type="number" inputmode="decimal" label="Mínimo" label-placement="stacked"
+                formControlName="limiteMinimo" placeholder="Sem mínimo"></ion-input>
+              <ion-input type="number" inputmode="decimal" label="Máximo" label-placement="stacked"
+                formControlName="limiteMaximo" placeholder="Sem máximo"></ion-input>
+              <ion-input appUppercase label="Unidade" label-placement="stacked"
+                formControlName="unidade" placeholder="Ex.: PSI, °C"></ion-input>
+            </div>
+            <p class="dica mb-12">Valor fora da faixa conta como não conforme e abre OS.</p>
+          }
+
+          @if (itemForm.get('tipoResposta')?.value && novoChecklistForm.get('tipo')?.value === 'PRE_USO') {
+            <div class="radio-item py-4 critico">
+              <ion-checkbox formControlName="bloqueiaEquipamento" justify="start" label-placement="end">
+                Item crítico: bloqueia o equipamento se não conforme
+              </ion-checkbox>
+            </div>
           }
 
           @if (itemForm.get('tipoResposta')?.value) {

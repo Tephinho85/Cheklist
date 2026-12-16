@@ -31,3 +31,47 @@ export function imagemValida(buffer, tipo) {
   if (tipo === 'image/webp') return buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP';
   return false;
 }
+
+const TEXTOS_NAO_CONFORME = new Set(['NÃO CONFORME', 'NAO CONFORME', 'NC']);
+
+function chave(valor) {
+  return valor === null || valor === undefined ? '' : String(valor).trim().toLocaleUpperCase('pt-BR');
+}
+
+// Converte "12,5" ou 12.5 em número; vazio ou texto inválido viram null.
+export function paraNumero(valor) {
+  if (valor === null || valor === undefined || String(valor).trim() === '') return null;
+  const numero = Number(String(valor).trim().replace(',', '.'));
+  return Number.isFinite(numero) ? numero : null;
+}
+
+function limite(valor) {
+  return paraNumero(valor);
+}
+
+// Mesma regra do app (src/app/utils/conformidade.ts): diz se a resposta do item é não conforme.
+export function respostaNaoConforme(item, valor) {
+  if (!item) return false;
+  if (item.tipoResposta === 'Numero') {
+    const numero = paraNumero(valor);
+    if (numero === null) return false;
+    const minimo = limite(item.limiteMinimo);
+    const maximo = limite(item.limiteMaximo);
+    return (minimo !== null && numero < minimo) || (maximo !== null && numero > maximo);
+  }
+  if (item.tipoResposta !== 'Selecao' && item.tipoResposta !== 'Radio') return false;
+  const resposta = chave(valor);
+  if (!resposta) return false;
+  if (!Array.isArray(item.opcoesNaoConformes)) return TEXTOS_NAO_CONFORME.has(resposta);
+  return item.opcoesNaoConformes.some(opcao => chave(opcao) === resposta);
+}
+
+// Itens marcados como "bloqueia o equipamento" que foram respondidos como não conformes.
+export function itensQueBloqueiam(itens, respostas) {
+  const respostaPorItem = new Map(
+    (Array.isArray(respostas) ? respostas : []).map(resposta => [String(resposta?.item), resposta?.resposta])
+  );
+  return (Array.isArray(itens) ? itens : []).filter(item =>
+    item?.bloqueiaEquipamento === true && respostaNaoConforme(item, respostaPorItem.get(String(item.item)))
+  );
+}

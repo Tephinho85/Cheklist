@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dataLocalMaisDias, diasDePrazo, imagemValida, normalizarNomeSetor } from '../src/regras.js';
+import {
+  dataLocalMaisDias, diasDePrazo, imagemValida, itensQueBloqueiam, normalizarNomeSetor, paraNumero, respostaNaoConforme
+} from '../src/regras.js';
 
 test('prazo automático soma dias corridos na data local da empresa', () => {
   // 16/12/2026 23:30 em São Paulo ainda é dia 16 (já é dia 17 em UTC).
@@ -35,4 +37,41 @@ test('foto só é aceita se o conteúdo for realmente a imagem declarada', () =>
   assert.equal(imagemValida(jpeg, 'image/png'), false);
   assert.equal(imagemValida(Buffer.from('<html><script>x</script></html>'), 'image/jpeg'), false);
   assert.equal(imagemValida(Buffer.alloc(4), 'image/jpeg'), false);
+});
+
+test('número fora da faixa é não conforme; dentro, vazio ou sem limite não é', () => {
+  const pressao = { item: '1.2', tipoResposta: 'Numero', limiteMinimo: 28, limiteMaximo: 35 };
+  assert.equal(respostaNaoConforme(pressao, 27.9), true);
+  assert.equal(respostaNaoConforme(pressao, '36'), true);
+  assert.equal(respostaNaoConforme(pressao, '30,5'), false);
+  assert.equal(respostaNaoConforme(pressao, 28), false);
+  assert.equal(respostaNaoConforme(pressao, ''), false);
+  assert.equal(respostaNaoConforme({ tipoResposta: 'Numero', limiteMinimo: 10 }, 9), true);
+  assert.equal(respostaNaoConforme({ tipoResposta: 'Numero', limiteMaximo: null }, 999), false);
+  assert.equal(paraNumero('abc'), null);
+});
+
+test('seleção segue as opções marcadas ou a regra antiga', () => {
+  assert.equal(respostaNaoConforme({ tipoResposta: 'Selecao' }, 'Não Conforme'), true);
+  assert.equal(respostaNaoConforme({ tipoResposta: 'Selecao', opcoesNaoConformes: ['RUIM'] }, 'ruim'), true);
+  assert.equal(respostaNaoConforme({ tipoResposta: 'Selecao', opcoesNaoConformes: ['RUIM'] }, 'NC'), false);
+  assert.equal(respostaNaoConforme({ tipoResposta: 'TextoLivre' }, 'NC'), false);
+});
+
+test('só itens marcados como críticos e não conformes bloqueiam o equipamento', () => {
+  const itens = [
+    { item: '1', descricao: 'PNEUS', tipoResposta: null },
+    { item: '1.1', descricao: 'FREIO', tipoResposta: 'Selecao', opcoesNaoConformes: ['RUIM'], bloqueiaEquipamento: true },
+    { item: '1.2', descricao: 'PRESSÃO', tipoResposta: 'Numero', limiteMinimo: 28, bloqueiaEquipamento: true },
+    { item: '1.3', descricao: 'LIMPEZA', tipoResposta: 'Selecao', opcoesNaoConformes: ['RUIM'] }
+  ];
+  const respostas = [
+    { item: '1.1', resposta: 'BOM' },
+    { item: '1.2', resposta: 20 },
+    { item: '1.3', resposta: 'RUIM' },
+    { item: '__CHECKLIST_METADATA__', resposta: '' }
+  ];
+  assert.deepEqual(itensQueBloqueiam(itens, respostas).map(item => item.item), ['1.2']);
+  assert.deepEqual(itensQueBloqueiam(itens, [{ item: '1.1', resposta: 'BOM' }]), []);
+  assert.deepEqual(itensQueBloqueiam(null, respostas), []);
 });

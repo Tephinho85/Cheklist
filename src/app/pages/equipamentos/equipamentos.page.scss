@@ -1,0 +1,55 @@
+ion-item h2 {
+  font-weight: 600;
+}
+
+ion-item.bloqueado {
+  --background: rgba(235, 68, 90, 0.08);
+}
+
+.motivo {
+  color: var(--ion-color-danger);
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.situacao {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  background: rgba(45, 211, 111, 0.15);
+  color: var(--ion-color-success-shade, #28ba62);
+
+  ion-icon {
+    font-size: 32px;
+    flex: 0 0 auto;
+  }
+
+  p {
+    margin: 4px 0 0;
+  }
+}
+
+.situacao-bloqueado {
+  background: rgba(235, 68, 90, 0.15);
+  color: var(--ion-color-danger);
+}
+
+h3 {
+  margin-top: 20px;
+}

@@ -43,7 +43,8 @@ export class UtilizadoresPage implements OnInit {
     { grupo: 'Checklist', editar: 'EDITAR_CHECKLIST', excluir: 'EXCLUIR_CHECKLIST' },
     { grupo: 'Gestores por área', editar: 'EDITAR_GESTOR', excluir: 'EXCLUIR_GESTOR' },
     { grupo: 'Usuários', editar: 'EDITAR_USUARIO', excluir: 'EXCLUIR_USUARIO' },
-    { grupo: 'Ordens de Serviço', editar: 'EDITAR_OS', excluir: 'EXCLUIR_OS' }
+    { grupo: 'Ordens de Serviço', editar: 'EDITAR_OS', excluir: 'EXCLUIR_OS' },
+    { grupo: 'Equipamentos', editar: 'EDITAR_EQUIPAMENTO', excluir: 'EXCLUIR_EQUIPAMENTO' }
   ];
 
   readonly acessosTelas = [
@@ -52,6 +53,8 @@ export class UtilizadoresPage implements OnInit {
     { chave: 'GESTORES_AREA', rotulo: 'Gestores por área' },
     { chave: 'ORDENS_SERVICO', rotulo: 'Ordens de Serviço' },
     { chave: 'GERENCIAR_USUARIOS', rotulo: 'Gerenciar usuários' },
+    { chave: 'EQUIPAMENTOS', rotulo: 'Equipamentos (cadastrar e bloquear)' },
+    { chave: 'LIBERAR_EQUIPAMENTO', rotulo: 'Liberar equipamento bloqueado' },
     { chave: 'DASHBOARD_METAS', rotulo: 'Visualizar Dashboard (sem ações de edição/exclusão)' }
   ];
 

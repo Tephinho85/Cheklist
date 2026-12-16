@@ -3,6 +3,8 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { Checklist, HistoricoInspecao } from '../models/checklist.model';
 import { environment } from '../../environments/environment';
+import { ResultadoEquipamentoInspecao } from '../models/equipamento.model';
+import { EquipamentoService } from './equipamento.service';
 
 const INSPECTION_METADATA_ITEM = '__CHECKLIST_METADATA__';
 
@@ -32,6 +34,7 @@ export class ChecklistStorageService {
         revisao: item.revision || item.revisao,
         setor: item.sector || item.setor || '',
         metaInspecoesMensais: item.monthly_inspection_goal ?? item.metaInspecoesMensais ?? 0,
+        tipo: (item.kind || item.tipo) === 'PRE_USO' ? 'PRE_USO' : 'INSPECAO',
         itens: Array.isArray(item.items || item.itens) ? (item.items || item.itens) : []
       }));
 
@@ -59,7 +62,8 @@ export class ChecklistStorageService {
       monthly_inspection_goal: checklist.metaInspecoesMensais,
       metaInspecoesMensais: checklist.metaInspecoesMensais,
       items: checklist.itens,
-      itens: checklist.itens
+      itens: checklist.itens,
+      kind: checklist.tipo || 'INSPECAO'
     };
 
     const salvo = editar
@@ -105,6 +109,9 @@ export class ChecklistStorageService {
           responsavel: item.inspector || item.responsavel,
           responsavelMatricula: item.inspector_login || item.responsavelMatricula || '',
           area: item.area || '',
+          equipamentoId: item.asset_id || null,
+          equipamentoTag: item.asset_tag || '',
+          equipamentoDescricao: item.asset_description || '',
           observacoesRonda: metadados?.observacoesRonda || '',
           ordensServico: metadados?.ordensServico || '',
           respostas: respostas.filter((resposta: any) => resposta.item !== INSPECTION_METADATA_ITEM)
@@ -141,14 +148,26 @@ export class ChecklistStorageService {
       revision: inspecao.revisao,
       executed_at: inspecao.dataExecucao,
       inspector: inspecao.responsavel,
-      answers: respostas
+      answers: respostas,
+      asset_id: inspecao.equipamentoId || null
     };
 
-    const salva = await firstValueFrom(
+    const salva: any = await firstValueFrom(
       this.http.post(`${this.apiUrl}/inspections`, payload, { headers: this.getHeaders() })
     );
-    await this.carregarHistoricoDaApi();
+    // O histórico é atualizado em segundo plano: a inspeção já foi gravada.
+    void this.carregarHistoricoDaApi().catch(error => console.error('Erro ao atualizar histórico:', error));
     return salva;
+  }
+
+  /** Situação do equipamento devolvida pelo servidor ao gravar um pré-uso (null se não houver). */
+  static resultadoEquipamento(salva: any): ResultadoEquipamentoInspecao | null {
+    if (!salva?.asset) return null;
+    return {
+      equipamento: EquipamentoService.fromApi(salva.asset),
+      bloqueouAgora: salva.asset.blocked_now === true,
+      itensReprovados: Array.isArray(salva.asset.failed_items) ? salva.asset.failed_items : []
+    };
   }
 
   async obterDashboardDaApi(periodo: string): Promise<any> {

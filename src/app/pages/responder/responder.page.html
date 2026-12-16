@@ -58,6 +58,31 @@
       <ion-button type="button" fill="clear" size="small" color="success" (click)="abrirModalHistorico()" title="Histórico de Inspeções">
         <ion-icon slot="icon-only" name="time-outline"></ion-icon>
       </ion-button>
+      <ion-button type="button" fill="clear" size="small" color="primary" (click)="abrirLeitorQr()" title="Ler QR do equipamento">
+        <ion-icon slot="icon-only" name="qr-code-outline"></ion-icon>
+      </ion-button>
+    </div>
+
+    <!-- Equipamento inspecionado (obrigatório no pré-uso) -->
+    <div class="custom-select-card equipamento-card" *ngIf="checklistAtual && (ehPreUso || equipamentoSelecionado)">
+      <ion-select
+        label="Equipamento{{ ehPreUso ? ' *' : '' }}"
+        label-placement="stacked"
+        interface="popover"
+        placeholder="Escolha ou leia o QR da etiqueta"
+        [value]="equipamentoSelecionadoId"
+        (ionChange)="selecionarEquipamento($event)">
+        <ion-select-option *ngFor="let equipamento of equipamentosDoChecklist" [value]="equipamento.id">
+          {{ equipamento.tag }} · {{ equipamento.descricao }}{{ equipamento.situacao === 'BLOQUEADO' ? ' (BLOQUEADO)' : '' }}
+        </ion-select-option>
+      </ion-select>
+      <p *ngIf="ehPreUso && !equipamentosDoChecklist.length" class="aviso-equipamento">
+        Nenhum equipamento cadastrado para este setor. Cadastre em Equipamentos.
+      </p>
+      <div *ngIf="equipamentoSelecionado?.situacao === 'BLOQUEADO'" class="banner-bloqueado">
+        <strong>⛔ {{ equipamentoSelecionado.tag }} BLOQUEADO — NÃO UTILIZAR</strong>
+        <span>{{ equipamentoSelecionado.motivoBloqueio }}</span>
+      </div>
     </div>
     
     <!-- Cabeçalho do Checklist Selecionado -->
@@ -113,8 +138,13 @@
           <!-- Resposta tipo Número -->
           <div *ngIf="item.tipoResposta === 'Numero'" class="input-row">
             <ion-label>Medição (Número)</ion-label>
-            <ion-input type="number" placeholder="Digite o valor numérico..." [formControlName]="obterChaveSanitizada('resposta', checklistAtual.codigo, item.item)"></ion-input>
+            <ion-input type="number" inputmode="decimal" placeholder="Digite o valor numérico..." [formControlName]="obterChaveSanitizada('resposta', checklistAtual.codigo, item.item)" (ionChange)="aoAlterarResposta(item, $event.detail.value)"></ion-input>
           </div>
+          <p *ngIf="item.tipoResposta === 'Numero' && possuiLimites(item)" class="faixa-numero"
+             [class.fora]="isRespostaNaoConforme(item.item)">
+            Faixa aceita: {{ descreverFaixa(item) }}
+            <strong *ngIf="isRespostaNaoConforme(item.item)"> — FORA DA FAIXA</strong>
+          </p>
 
           <!-- Resposta tipo Texto Livre -->
           <div *ngIf="item.tipoResposta === 'TextoLivre'" class="input-row">
@@ -335,6 +365,21 @@
           Gerar OS automaticamente
         </ion-button>
       </form>
+    </ion-content>
+  </ng-template>
+</ion-modal>
+<ion-modal [isOpen]="leitorQrAberto" (didDismiss)="fecharLeitorQr()">
+  <ng-template>
+    <ion-header>
+      <ion-toolbar color="primary">
+        <ion-title>Ler QR do equipamento</ion-title>
+        <ion-buttons slot="end">
+          <ion-button (click)="fecharLeitorQr()">Fechar</ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+    <ion-content class="ion-padding">
+      <app-leitor-qr (lido)="aoLerQr($event)"></app-leitor-qr>
     </ion-content>
   </ng-template>
 </ion-modal>

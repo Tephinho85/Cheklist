@@ -162,3 +162,46 @@ ALTER TABLE service_orders ADD COLUMN IF NOT EXISTS criticality TEXT
   CHECK (criticality IN ('BAIXA', 'MEDIA', 'ALTA', 'CRITICA'));
 -- Local ou equipamento da OS avulsa (ex.: "EMPILHADEIRA 03", "CÂMARA FRIA 2").
 ALTER TABLE service_orders ADD COLUMN IF NOT EXISTS location TEXT NOT NULL DEFAULT '';
+
+-- Fase 3: equipamentos com QR, checklist pré-uso com bloqueio e limites numéricos.
+-- INSPECAO = ronda/inspeção comum; PRE_USO = checklist feito antes de usar um equipamento.
+ALTER TABLE checklists ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'INSPECAO'
+  CHECK (kind IN ('INSPECAO', 'PRE_USO'));
+
+CREATE TABLE IF NOT EXISTS assets (
+  id TEXT PRIMARY KEY,
+  -- TAG é o conteúdo do QR da etiqueta (ex.: EMP-03).
+  tag TEXT NOT NULL UNIQUE CHECK (tag = UPPER(BTRIM(tag)) AND tag <> ''),
+  description TEXT NOT NULL,
+  area TEXT NOT NULL,
+  location TEXT NOT NULL DEFAULT '',
+  model TEXT NOT NULL DEFAULT '',
+  serial_number TEXT NOT NULL DEFAULT '',
+  checklist_code TEXT REFERENCES checklists(code) ON UPDATE CASCADE ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'LIBERADO' CHECK (status IN ('LIBERADO', 'BLOQUEADO')),
+  blocked_reason TEXT,
+  blocked_at TIMESTAMPTZ,
+  blocked_by TEXT,
+  blocked_inspection_id TEXT,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS assets_area_idx ON assets (area);
+
+-- Histórico de cada equipamento (cadastro, inspeções, bloqueios e liberações).
+CREATE TABLE IF NOT EXISTS asset_events (
+  id BIGSERIAL PRIMARY KEY,
+  asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL CHECK (event_type IN ('CADASTRO', 'INSPECAO', 'BLOQUEIO', 'LIBERACAO')),
+  description TEXT NOT NULL,
+  user_name TEXT NOT NULL,
+  inspection_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS asset_events_asset_idx ON asset_events (asset_id, created_at DESC);
+
+ALTER TABLE inspections ADD COLUMN IF NOT EXISTS asset_id TEXT REFERENCES assets(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS inspections_asset_idx ON inspections (asset_id);

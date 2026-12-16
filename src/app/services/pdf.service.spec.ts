@@ -64,4 +64,23 @@ describe('PdfService', () => {
     const linha = tabela.table.body.find((l: any[]) => l[0]?.text === '1.1');
     expect(linha.slice(2, 5).map((c: any) => c.text)).toEqual(['', 'X', '']);
   });
+
+  it('mostra o equipamento inspecionado no cabeçalho', () => {
+    const doc = service.montarDocumento(checklist, { equipamento: 'EMP-01 · EMPILHADEIRA 2,5T', respostas: {} });
+    expect(textos(doc.content).join('\n')).toContain('EQUIPAMENTO: EMP-01 · EMPILHADEIRA 2,5T');
+  });
+
+  it('monta etiquetas com QR contendo a TAG, três por linha', () => {
+    const equipamento = (tag: string): any => ({
+      id: tag, tag, descricao: 'EMPILHADEIRA', setor: 'OFICINA', local: '', modelo: '', numeroSerie: '',
+      checklistCodigo: null, situacao: 'LIBERADO', motivoBloqueio: '', bloqueadoEm: null, bloqueadoPor: '', ativo: true
+    });
+    const doc = service.montarEtiquetas(['EMP-01', 'EMP-02', 'EMP-03', 'EMP-04'].map(equipamento));
+    const json = JSON.stringify(doc.content);
+    expect(json).toContain('"qr":"EMP-01"');
+    expect(json).toContain('"qr":"EMP-04"');
+    const tabela = doc.content.find((bloco: any) => bloco.table);
+    expect(tabela.table.body.length).toBe(2);
+    expect(tabela.table.body[0].length).toBe(3);
+  });
 });

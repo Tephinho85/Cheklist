@@ -28,12 +28,23 @@ export interface ItemChecklist {
   opcoesNaoConformes?: string[];
   /** Criticidade sugerida para a OS quando este item for não conforme. */
   criticidade?: Criticidade | null;
+  /** Faixa aceitável de respostas numéricas; fora dela a resposta é não conforme. */
+  limiteMinimo?: number | null;
+  limiteMaximo?: number | null;
+  /** Unidade exibida junto do número (ex.: PSI, °C, %). */
+  unidade?: string;
+  /** Checklist de pré-uso: se não conforme, o equipamento fica bloqueado. */
+  bloqueiaEquipamento?: boolean;
   obrigatorio: boolean;
   observacaoTipo: string | null;
 }
 
+/** INSPECAO = ronda/inspeção comum; PRE_USO = feito antes de usar um equipamento. */
+export type TipoChecklist = 'INSPECAO' | 'PRE_USO';
+
 export interface Checklist {
   codigo: string;
+  tipo?: TipoChecklist;
   revisao: string;
   descricao: string;
   setor?: SectorType;
@@ -60,6 +71,10 @@ export interface HistoricoInspecao {
   /** Login/matrícula de quem executou (vem da API; não é enviado ao gravar). */
   responsavelMatricula?: string;
   area?: string;
+  /** Equipamento inspecionado (checklist de pré-uso). */
+  equipamentoId?: string | null;
+  equipamentoTag?: string;
+  equipamentoDescricao?: string;
   observacoesRonda?: string;
   ordensServico?: string;
   respostas: RespostaInspecao[];

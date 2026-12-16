@@ -14,7 +14,7 @@ import { ChecklistStorageService } from '../../services/checklist-storage.servic
 import { AuthService } from '../../services/auth.service';
 import { PdfService } from '../../services/pdf.service';
 import { SetorService } from '../../services/setor.service';
-import { opcoesNaoConformesPadrao } from '../../utils/conformidade';
+import { opcoesNaoConformesPadrao, paraNumero } from '../../utils/conformidade';
 import { UppercaseInputDirective } from '../../directives/uppercase-input.directive';
 import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
 
@@ -155,6 +155,7 @@ export class CadastrarPage implements OnInit {
       descricao: ['', Validators.required],
       revisao: [new Date().toLocaleDateString('pt-BR').replace(/\//g, '-'), Validators.required],
       setor: ['', Validators.required],
+      tipo: ['INSPECAO'],
       metaInspecoesMensais: [0, [Validators.required, Validators.min(0)]],
       itens: this.fb.array([])
     });
@@ -175,6 +176,10 @@ export class CadastrarPage implements OnInit {
       ],
       // Itens novos começam com criticidade média; itens antigos sem criticidade ficam sem prazo automático.
       criticidade: [item ? item.criticidade || '' : 'MEDIA'],
+      limiteMinimo: [item?.limiteMinimo ?? ''],
+      limiteMaximo: [item?.limiteMaximo ?? ''],
+      unidade: [item?.unidade || ''],
+      bloqueiaEquipamento: [item?.bloqueiaEquipamento ?? false],
       obrigatorio: [item?.obrigatorio ?? true]
     });
   }
@@ -217,6 +222,7 @@ export class CadastrarPage implements OnInit {
       descricao: checklist.descricao,
       revisao: checklist.revisao,
       setor: checklist.setor || '',
+      tipo: checklist.tipo || 'INSPECAO',
       metaInspecoesMensais: checklist.metaInspecoesMensais ?? 0
     });
 
@@ -244,6 +250,7 @@ export class CadastrarPage implements OnInit {
         ? (i.opcoesNaoConformes || []).filter((opcao: string) => opcoes!.includes(opcao))
         : undefined;
 
+      const numerico = i.tipoResposta === 'Numero';
       return {
         item: normalizarTextoMaiusculo(i.item),
         descricao: normalizarTextoMaiusculo(i.descricao),
@@ -251,6 +258,10 @@ export class CadastrarPage implements OnInit {
         opcoes,
         opcoesNaoConformes,
         criticidade: possuiResposta && i.criticidade ? i.criticidade : undefined,
+        limiteMinimo: numerico ? paraNumero(i.limiteMinimo) : undefined,
+        limiteMaximo: numerico ? paraNumero(i.limiteMaximo) : undefined,
+        unidade: numerico ? normalizarTextoMaiusculo(i.unidade) || undefined : undefined,
+        bloqueiaEquipamento: possuiResposta && raw.tipo === 'PRE_USO' ? Boolean(i.bloqueiaEquipamento) : undefined,
         obrigatorio: possuiResposta ? Boolean(i.obrigatorio) : false,
         observacaoTipo: possuiResposta ? 'Texto Livre' : undefined
       };
@@ -261,6 +272,7 @@ export class CadastrarPage implements OnInit {
       descricao: normalizarTextoMaiusculo(raw.descricao),
       revisao: normalizarTextoMaiusculo(raw.revisao),
       setor: normalizarTextoMaiusculo(raw.setor),
+      tipo: raw.tipo === 'PRE_USO' ? 'PRE_USO' : 'INSPECAO',
       metaInspecoesMensais: Number(raw.metaInspecoesMensais || 0),
       itens
     };
@@ -278,6 +290,18 @@ export class CadastrarPage implements OnInit {
     }
 
     const checklist = this.montarObjetoChecklist();
+    const faixaInvalida = checklist.itens.find(item =>
+      item.limiteMinimo !== null && item.limiteMinimo !== undefined &&
+      item.limiteMaximo !== null && item.limiteMaximo !== undefined &&
+      item.limiteMinimo > item.limiteMaximo
+    );
+    if (faixaInvalida) {
+      await this.mostrarToast(`Item ${faixaInvalida.item}: o mínimo não pode ser maior que o máximo.`, 'warning');
+      return;
+    }
+    if (checklist.tipo === 'PRE_USO' && !checklist.itens.some(item => item.bloqueiaEquipamento)) {
+      await this.mostrarToast('Checklist de pré-uso sem item crítico: nenhuma resposta vai bloquear o equipamento.', 'warning');
+    }
 
     try {
       await this.storageService.salvarChecklistNaApi(checklist, this.modoEdicao);

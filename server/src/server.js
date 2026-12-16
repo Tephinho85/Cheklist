@@ -7,7 +7,9 @@ import { randomUUID } from 'node:crypto';
 import { pool, closePool } from './config.js';
 import { criarToken, hashPassword, verificarToken, verifyPassword } from './security.js';
 import { processarFilaNotificacoes, recuperarNotificacoesInterrompidas } from './notifications.js';
-import { CRITICIDADES, dataLocalMaisDias, diasDePrazo, imagemValida, normalizarNomeSetor } from './regras.js';
+import {
+  CRITICIDADES, dataLocalMaisDias, diasDePrazo, imagemValida, itensQueBloqueiam, normalizarNomeSetor
+} from './regras.js';
 
 // Render (e outras hospedagens) informam a porta em PORT; localmente vale API_PORT.
 const PORT = Number(process.env.PORT || process.env.API_PORT || 3000);
@@ -28,7 +30,8 @@ const TODAS_PERMISSOES = [
   'EDITAR_CHECKLIST', 'EXCLUIR_CHECKLIST',
   'EDITAR_GESTOR', 'EXCLUIR_GESTOR',
   'EDITAR_USUARIO', 'EXCLUIR_USUARIO',
-  'EDITAR_OS', 'EXCLUIR_OS'
+  'EDITAR_OS', 'EXCLUIR_OS',
+  'EQUIPAMENTOS', 'EDITAR_EQUIPAMENTO', 'EXCLUIR_EQUIPAMENTO', 'LIBERAR_EQUIPAMENTO'
 ];
 
 const app = express();
@@ -209,7 +212,7 @@ async function resolverSetoresAdicionais(lista, principal, opcoes) {
 const ERRO_SETOR = 'Setor não cadastrado ou inativo. Cadastre-o na tela Setores.';
 
 // Tabelas que guardam o nome do setor como texto (mantidas iguais ao renomear/mesclar).
-const TABELAS_COM_SETOR = ['checklists', 'app_users', 'area_managers', 'inspections', 'service_orders'];
+const TABELAS_COM_SETOR = ['checklists', 'app_users', 'area_managers', 'inspections', 'service_orders', 'assets'];
 
 const COLUNAS_SETOR = `name, report_title, inspector_label, active,
   deadline_days_low, deadline_days_medium, deadline_days_high, deadline_days_critical`;
@@ -362,20 +365,27 @@ api.delete('/areas/:name', exigirSupervisorSetores, async (req, res) => {
          WHERE UPPER(BTRIM(area)) = $1
             OR EXISTS (SELECT 1 FROM unnest(additional_areas) AS setor WHERE UPPER(BTRIM(setor)) = $1)
        )::integer AS usuarios,
-       (SELECT COUNT(*) FROM area_managers WHERE UPPER(BTRIM(area)) = $1)::integer AS gestores`,
+       (SELECT COUNT(*) FROM area_managers WHERE UPPER(BTRIM(area)) = $1)::integer AS gestores,
+       (SELECT COUNT(*) FROM assets WHERE UPPER(BTRIM(area)) = $1)::integer AS equipamentos`,
     [nome]
   );
   const uso = rows[0];
-  if (uso.checklists || uso.usuarios || uso.gestores) {
+  if (uso.checklists || uso.usuarios || uso.gestores || uso.equipamentos) {
     return res.status(409).json({
       error: `O setor está em uso (${uso.checklists} checklist(s), ${uso.usuarios} usuário(s), ` +
-        `${uso.gestores} gestor(es)). Inative-o ou mova esses cadastros antes de excluir.`
+        `${uso.gestores} gestor(es), ${uso.equipamentos} equipamento(s)). ` +
+        'Inative-o ou mova esses cadastros antes de excluir.'
     });
   }
   const { rowCount } = await pool.query('DELETE FROM areas WHERE name = $1', [nome]);
   if (!rowCount) return res.status(404).json({ error: 'Setor não encontrado.' });
   res.status(204).end();
 });
+
+// INSPECAO (padrão) ou PRE_USO (checklist feito antes de usar um equipamento).
+function tipoDoChecklist(body) {
+  return (body.kind ?? body.tipo) === 'PRE_USO' ? 'PRE_USO' : 'INSPECAO';
+}
 
 api.get('/checklists', permitir(
   'RESPONDER_CHECKLIST', 'CADASTRAR_CHECKLIST', 'DASHBOARD_METAS', 'EDITAR_CHECKLIST', 'EXCLUIR_CHECKLIST'
@@ -385,7 +395,7 @@ api.get('/checklists', permitir(
     ? ''
     : (values.push(req.user.areas), 'WHERE UPPER(BTRIM(area)) = ANY($1::text[])');
   const { rows } = await pool.query(
-    `SELECT code, revision, description, area AS sector, monthly_inspection_goal, items
+    `SELECT code, revision, description, area AS sector, monthly_inspection_goal, items, kind
      FROM checklists ${where} ORDER BY code`,
     values
   );
@@ -407,12 +417,13 @@ api.post('/checklists', permitir('CADASTRAR_CHECKLIST'), async (req, res) => {
     return res.status(403).json({ error: 'Sem permissão para cadastrar checklists em outra área.' });
   }
   const { rows } = await pool.query(
-    `INSERT INTO checklists (code, revision, description, area, monthly_inspection_goal, items)
-     VALUES ($1, $2, $3, $4, $5, $6)
+    `INSERT INTO checklists (code, revision, description, area, monthly_inspection_goal, items, kind)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
      ON CONFLICT (code) DO NOTHING
-     RETURNING code, revision, description, area AS sector, monthly_inspection_goal, items`,
+     RETURNING code, revision, description, area AS sector, monthly_inspection_goal, items, kind`,
     [code, revision, description, area,
-      Number(body.monthly_inspection_goal ?? body.metaInspecoesMensais) || 0, JSON.stringify(items)]
+      Number(body.monthly_inspection_goal ?? body.metaInspecoesMensais) || 0, JSON.stringify(items),
+      tipoDoChecklist(body)]
   );
   if (!rows[0]) return res.status(409).json({ error: 'Já existe um checklist com este código.' });
   res.status(201).json(rows[0]);
@@ -434,12 +445,12 @@ api.put('/checklists/:code', permitir('EDITAR_CHECKLIST'), async (req, res) => {
   const { rows } = await pool.query(
     `UPDATE checklists
      SET revision = $2, description = $3, area = $4, monthly_inspection_goal = $5,
-         items = $6, updated_at = NOW()
+         items = $6, kind = $9, updated_at = NOW()
      WHERE code = $1 AND ($7 = 'SUPERVISOR' OR UPPER(BTRIM(area)) = ANY($8::text[]))
-     RETURNING code, revision, description, area AS sector, monthly_inspection_goal, items`,
+     RETURNING code, revision, description, area AS sector, monthly_inspection_goal, items, kind`,
     [req.params.code, revision, description, area,
       Number(body.monthly_inspection_goal ?? body.metaInspecoesMensais) || 0,
-      JSON.stringify(items), req.user.access_level, req.user.areas]
+      JSON.stringify(items), req.user.access_level, req.user.areas, tipoDoChecklist(body)]
   );
   if (!rows[0]) return res.status(404).json({ error: 'Checklist não encontrado para esta área.' });
   res.json(rows[0]);
@@ -464,9 +475,11 @@ api.get('/inspections', permitir('RESPONDER_CHECKLIST', 'DASHBOARD_METAS'), asyn
     `SELECT inspections.id, inspections.checklist_code, inspections.checklist_description AS description,
             inspections.checklist_revision AS revision, inspections.executed_at, inspections.area,
             inspections.responsible_name AS inspector, users.login AS inspector_login,
-            inspections.responses AS answers
+            inspections.responses AS answers, inspections.asset_id,
+            assets.tag AS asset_tag, assets.description AS asset_description
      FROM inspections
      LEFT JOIN app_users users ON users.id = inspections.responsible_user_id
+     LEFT JOIN assets ON assets.id = inspections.asset_id
      ${where} ORDER BY inspections.executed_at DESC`,
     values
   );
@@ -480,7 +493,7 @@ api.post('/inspections', permitir('RESPONDER_CHECKLIST'), async (req, res) => {
     return res.status(400).json({ error: 'Dados da inspeção incompletos ou inválidos.' });
   }
   const checklistResult = await pool.query(
-    `SELECT code, revision, description, area
+    `SELECT code, revision, description, area, items, kind
      FROM checklists
      WHERE code = $1 AND ($2 = 'SUPERVISOR' OR UPPER(BTRIM(area)) = ANY($3::text[]))`,
     [body.checklist_code, req.user.access_level, req.user.areas]
@@ -488,18 +501,91 @@ api.post('/inspections', permitir('RESPONDER_CHECKLIST'), async (req, res) => {
   const checklist = checklistResult.rows[0];
   if (!checklist) return res.status(404).json({ error: 'Checklist não encontrado para esta área.' });
 
-  const { rows } = await pool.query(
-    `INSERT INTO inspections
-       (id, checklist_code, checklist_description, checklist_revision, area, executed_at,
-        responsible_user_id, responsible_name, responses)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-     RETURNING id, checklist_code, checklist_description AS description,
-       checklist_revision AS revision, executed_at, responsible_name AS inspector,
-       responses AS answers`,
-    [body.id, checklist.code, checklist.description, checklist.revision, checklist.area,
-      body.executed_at, req.user.id, body.inspector, JSON.stringify(body.answers)]
-  );
-  res.status(201).json(rows[0]);
+  const assetId = textoPreenchido(body.asset_id) ? String(body.asset_id) : null;
+  if (checklist.kind === 'PRE_USO' && !assetId) {
+    return res.status(400).json({ error: 'Checklist de pré-uso: informe o equipamento (leia o QR ou escolha na lista).' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    let asset = null;
+    if (assetId) {
+      const assetResult = await client.query(
+        `SELECT id, tag, description, status FROM assets
+         WHERE id = $1 AND active = TRUE ${escopoSetorUsuario(req, 'area', 2)}
+         FOR UPDATE`,
+        req.user.access_level === 'SUPERVISOR' ? [assetId] : [assetId, req.user.areas]
+      );
+      asset = assetResult.rows[0];
+      if (!asset) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Equipamento não encontrado, inativo ou de outro setor.' });
+      }
+    }
+
+    const { rows } = await client.query(
+      `INSERT INTO inspections
+         (id, checklist_code, checklist_description, checklist_revision, area, executed_at,
+          responsible_user_id, responsible_name, responses, asset_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING id, checklist_code, checklist_description AS description,
+         checklist_revision AS revision, executed_at, responsible_name AS inspector,
+         responses AS answers, asset_id`,
+      [body.id, checklist.code, checklist.description, checklist.revision, checklist.area,
+        body.executed_at, req.user.id, body.inspector, JSON.stringify(body.answers), assetId]
+    );
+
+    // O servidor decide o bloqueio: itens marcados como "bloqueia o equipamento" e respondidos
+    // como não conformes. Uma inspeção aprovada não libera um equipamento já bloqueado.
+    let resultadoEquipamento = null;
+    if (asset) {
+      const bloqueios = itensQueBloqueiam(checklist.items, body.answers);
+      const descricaoItens = bloqueios.map(item => `${item.item} ${item.descricao}`).join('; ');
+      await client.query(
+        `INSERT INTO asset_events (asset_id, event_type, description, user_name, inspection_id)
+         VALUES ($1, 'INSPECAO', $2, $3, $4)`,
+        [asset.id,
+          bloqueios.length
+            ? `Checklist ${checklist.code} reprovado em item(ns) crítico(s): ${descricaoItens}.`
+            : `Checklist ${checklist.code} sem itens críticos não conformes.`,
+          body.inspector, body.id]
+      );
+      let bloqueou = false;
+      if (bloqueios.length && asset.status !== 'BLOQUEADO') {
+        await client.query(
+          `UPDATE assets
+           SET status = 'BLOQUEADO', blocked_reason = $2, blocked_at = NOW(), blocked_by = $3,
+               blocked_inspection_id = $4, updated_at = NOW()
+           WHERE id = $1`,
+          [asset.id, `Itens críticos não conformes: ${descricaoItens}`, body.inspector, body.id]
+        );
+        await client.query(
+          `INSERT INTO asset_events (asset_id, event_type, description, user_name, inspection_id)
+           VALUES ($1, 'BLOQUEIO', $2, $3, $4)`,
+          [asset.id, `Bloqueado automaticamente pelo checklist ${checklist.code}: ${descricaoItens}.`,
+            body.inspector, body.id]
+        );
+        bloqueou = true;
+      }
+      const atualizado = await client.query(
+        `SELECT ${COLUNAS_EQUIPAMENTO} FROM assets WHERE id = $1`, [asset.id]
+      );
+      resultadoEquipamento = {
+        ...atualizado.rows[0],
+        blocked_now: bloqueou,
+        failed_items: bloqueios.map(item => ({ item: item.item, descricao: item.descricao }))
+      };
+    }
+
+    await client.query('COMMIT');
+    res.status(201).json({ ...rows[0], asset: resultadoEquipamento });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 });
 
 api.get('/users', permitir('GERENCIAR_USUARIOS', 'EDITAR_USUARIO', 'EXCLUIR_USUARIO'), exigirSupervisor, async (req, res) => {
@@ -717,6 +803,211 @@ api.delete('/managers/:id', permitir('EXCLUIR_GESTOR'), async (req, res) => {
   if (!rowCount) return res.status(404).json({ error: 'Gestor não encontrado.' });
   res.status(204).end();
 });
+
+// ---- Equipamentos (TAG lida pelo QR, checklist de pré-uso, bloqueio e liberação) ----
+const COLUNAS_EQUIPAMENTO = `id, tag, description, area, location, model, serial_number, checklist_code,
+  status, blocked_reason, blocked_at, blocked_by, blocked_inspection_id, active, created_at, updated_at`;
+
+// Filtro por setor do usuário (supervisores veem todos). "posicao" é o número do parâmetro.
+function escopoSetorUsuario(req, coluna, posicao) {
+  return req.user.access_level === 'SUPERVISOR'
+    ? ''
+    : `AND UPPER(BTRIM(${coluna})) = ANY($${posicao}::text[])`;
+}
+
+async function nomeCompletoDoUsuario(req) {
+  const { rows } = await pool.query('SELECT name FROM app_users WHERE id = $1', [req.user.id]);
+  return normalizarNomeSetor(rows[0]?.name) || req.user.login;
+}
+
+async function equipamentoNoEscopo(req, id, client = pool) {
+  const { rows } = await client.query(
+    `SELECT ${COLUNAS_EQUIPAMENTO} FROM assets WHERE id = $1 ${escopoSetorUsuario(req, 'area', 2)}`,
+    req.user.access_level === 'SUPERVISOR' ? [id] : [id, req.user.areas]
+  );
+  return rows[0] || null;
+}
+
+// Valida o corpo do cadastro/edição. Devolve { erro } ou { dados }.
+async function dadosDoEquipamento(req, body, { exigirSetorAtivo }) {
+  const tag = normalizarNomeSetor(body.tag);
+  const description = normalizarNomeSetor(body.description ?? body.descricao);
+  if (!tag || tag.length > 40 || !/^[A-Z0-9][A-Z0-9 ._/-]*$/.test(tag)) {
+    return { erro: 'Informe a TAG (até 40 caracteres: letras, números, espaço, ponto, hífen, barra ou sublinhado).' };
+  }
+  if (!description) return { erro: 'Informe a descrição do equipamento.' };
+  const area = await resolverSetor(body.area ?? body.setor, { exigirAtivo: exigirSetorAtivo });
+  if (!area) return { erro: ERRO_SETOR };
+  if (!usuarioTemSetor(req.user, area)) return { erro: 'Sem permissão para equipamentos de outro setor.', status: 403 };
+
+  let checklistCode = String(body.checklist_code ?? body.checklistCodigo ?? '').trim() || null;
+  if (checklistCode) {
+    const { rows } = await pool.query(
+      'SELECT code FROM checklists WHERE code = $1 AND UPPER(BTRIM(area)) = UPPER(BTRIM($2))',
+      [checklistCode, area]
+    );
+    if (!rows[0]) return { erro: 'O checklist escolhido não existe ou é de outro setor.' };
+    checklistCode = rows[0].code;
+  }
+  return {
+    dados: {
+      tag, description, area, checklistCode,
+      location: normalizarNomeSetor(body.location ?? body.local),
+      model: normalizarNomeSetor(body.model ?? body.modelo),
+      serialNumber: normalizarNomeSetor(body.serial_number ?? body.numeroSerie),
+      active: body.active ?? body.ativo ?? true
+    }
+  };
+}
+
+const PERMISSOES_VER_EQUIPAMENTO = [
+  'EQUIPAMENTOS', 'RESPONDER_CHECKLIST', 'EDITAR_EQUIPAMENTO', 'EXCLUIR_EQUIPAMENTO', 'LIBERAR_EQUIPAMENTO'
+];
+
+api.get('/assets', permitir(...PERMISSOES_VER_EQUIPAMENTO), async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT ${COLUNAS_EQUIPAMENTO} FROM assets WHERE TRUE ${escopoSetorUsuario(req, 'area', 1)} ORDER BY tag`,
+    req.user.access_level === 'SUPERVISOR' ? [] : [req.user.areas]
+  );
+  res.json(rows);
+});
+
+api.get('/assets/:id/events', permitir(...PERMISSOES_VER_EQUIPAMENTO), async (req, res) => {
+  if (!(await equipamentoNoEscopo(req, req.params.id))) {
+    return res.status(404).json({ error: 'Equipamento não encontrado.' });
+  }
+  const { rows } = await pool.query(
+    `SELECT id, event_type, description, user_name, inspection_id, created_at
+     FROM asset_events WHERE asset_id = $1 ORDER BY created_at DESC, id DESC LIMIT 200`,
+    [req.params.id]
+  );
+  res.json(rows);
+});
+
+api.post('/assets', permitir('EQUIPAMENTOS'), async (req, res) => {
+  const { erro, status, dados } = await dadosDoEquipamento(req, req.body || {}, { exigirSetorAtivo: true });
+  if (erro) return res.status(status || 400).json({ error: erro });
+  const id = `asset-${randomUUID()}`;
+  const usuario = await nomeCompletoDoUsuario(req);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `INSERT INTO assets (id, tag, description, area, location, model, serial_number, checklist_code, active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (tag) DO NOTHING
+       RETURNING ${COLUNAS_EQUIPAMENTO}`,
+      [id, dados.tag, dados.description, dados.area, dados.location, dados.model,
+        dados.serialNumber, dados.checklistCode, Boolean(dados.active)]
+    );
+    if (!rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: `Já existe um equipamento com a TAG ${dados.tag}.` });
+    }
+    await client.query(
+      `INSERT INTO asset_events (asset_id, event_type, description, user_name)
+       VALUES ($1, 'CADASTRO', $2, $3)`,
+      [id, `Equipamento ${dados.tag} cadastrado.`, usuario]
+    );
+    await client.query('COMMIT');
+    res.status(201).json(rows[0]);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+});
+
+// Edita os dados cadastrais. Bloqueio e liberação têm rotas próprias.
+api.put('/assets/:id', permitir('EDITAR_EQUIPAMENTO'), async (req, res) => {
+  if (!(await equipamentoNoEscopo(req, req.params.id))) {
+    return res.status(404).json({ error: 'Equipamento não encontrado.' });
+  }
+  const { erro, status, dados } = await dadosDoEquipamento(req, req.body || {}, { exigirSetorAtivo: false });
+  if (erro) return res.status(status || 400).json({ error: erro });
+  try {
+    const { rows } = await pool.query(
+      `UPDATE assets
+       SET tag = $2, description = $3, area = $4, location = $5, model = $6, serial_number = $7,
+           checklist_code = $8, active = $9, updated_at = NOW()
+       WHERE id = $1
+       RETURNING ${COLUNAS_EQUIPAMENTO}`,
+      [req.params.id, dados.tag, dados.description, dados.area, dados.location, dados.model,
+        dados.serialNumber, dados.checklistCode, Boolean(dados.active)]
+    );
+    res.json(rows[0]);
+  } catch (error) {
+    if (error.code === '23505') return res.status(409).json({ error: `Já existe um equipamento com a TAG ${dados.tag}.` });
+    throw error;
+  }
+});
+
+api.delete('/assets/:id', permitir('EXCLUIR_EQUIPAMENTO'), async (req, res) => {
+  if (!(await equipamentoNoEscopo(req, req.params.id))) {
+    return res.status(404).json({ error: 'Equipamento não encontrado.' });
+  }
+  await pool.query('DELETE FROM assets WHERE id = $1', [req.params.id]);
+  res.status(204).end();
+});
+
+// Bloqueio manual (ex.: quebra percebida fora do checklist). Bloquear é permitido
+// a quem cadastra, edita ou libera equipamentos.
+api.post('/assets/:id/block', permitir('EQUIPAMENTOS', 'EDITAR_EQUIPAMENTO', 'LIBERAR_EQUIPAMENTO'), async (req, res) => {
+  const motivo = normalizarNomeSetor(req.body?.reason ?? req.body?.motivo);
+  if (motivo.length < 5) return res.status(400).json({ error: 'Informe o motivo do bloqueio (mínimo 5 caracteres).' });
+  return alterarSituacaoEquipamento(req, res, 'BLOQUEADO', motivo);
+});
+
+// Liberação: só quem tem LIBERAR_EQUIPAMENTO, sempre com o motivo (ex.: "PNEU TROCADO, OS-2026-00012").
+api.post('/assets/:id/release', permitir('LIBERAR_EQUIPAMENTO'), async (req, res) => {
+  const motivo = normalizarNomeSetor(req.body?.reason ?? req.body?.motivo);
+  if (motivo.length < 5) return res.status(400).json({ error: 'Informe o motivo da liberação (mínimo 5 caracteres).' });
+  return alterarSituacaoEquipamento(req, res, 'LIBERADO', motivo);
+});
+
+async function alterarSituacaoEquipamento(req, res, novaSituacao, motivo) {
+  const usuario = await nomeCompletoDoUsuario(req);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const equipamento = await equipamentoNoEscopo(req, req.params.id, client);
+    if (!equipamento) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Equipamento não encontrado.' });
+    }
+    if (equipamento.status === novaSituacao) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        error: novaSituacao === 'BLOQUEADO' ? 'O equipamento já está bloqueado.' : 'O equipamento já está liberado.'
+      });
+    }
+    const { rows } = novaSituacao === 'BLOQUEADO'
+      ? await client.query(
+        `UPDATE assets SET status = 'BLOQUEADO', blocked_reason = $2, blocked_at = NOW(), blocked_by = $3,
+           blocked_inspection_id = NULL, updated_at = NOW()
+         WHERE id = $1 RETURNING ${COLUNAS_EQUIPAMENTO}`,
+        [equipamento.id, motivo, usuario])
+      : await client.query(
+        `UPDATE assets SET status = 'LIBERADO', blocked_reason = NULL, blocked_at = NULL, blocked_by = NULL,
+           blocked_inspection_id = NULL, updated_at = NOW()
+         WHERE id = $1 RETURNING ${COLUNAS_EQUIPAMENTO}`,
+        [equipamento.id]);
+    await client.query(
+      `INSERT INTO asset_events (asset_id, event_type, description, user_name)
+       VALUES ($1, $2, $3, $4)`,
+      [equipamento.id, novaSituacao === 'BLOQUEADO' ? 'BLOQUEIO' : 'LIBERACAO',
+        `${novaSituacao === 'BLOQUEADO' ? 'Bloqueio manual' : 'Liberado'}: ${motivo}`, usuario]
+    );
+    await client.query('COMMIT');
+    res.json(rows[0]);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
 
 api.get('/service-orders', permitir('ORDENS_SERVICO', 'EDITAR_OS', 'EXCLUIR_OS'), async (req, res) => {
   const values = [];

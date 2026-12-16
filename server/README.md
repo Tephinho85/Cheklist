@@ -49,6 +49,16 @@ Os setores (Segurança do Trabalho, Manutenção, Oficina, Obras...) ficam na ta
 
 Após atualizar, execute `npm run migrate` (as colunas novas são criadas com `ADD COLUMN IF NOT EXISTS`).
 
+### Equipamentos, pré-uso com bloqueio e medições com limites
+
+- **Cadastro de equipamentos** (tela **Equipamentos**): TAG única, descrição, setor, local, modelo, nº de série e o checklist de pré-uso ligado ao equipamento. Tabelas `assets` e `asset_events` (histórico de cadastro, inspeções, bloqueios e liberações).
+- **Etiquetas QR**: a tela gera um PDF A4 com 3 etiquetas por linha; o QR contém a TAG. No app, o botão de QR (tela Equipamentos ou Responder) lê a etiqueta pela câmera; quando o aparelho não lê QR, digita-se a TAG.
+- **Checklist de pré-uso**: no cadastro do checklist escolha o tipo **Pré-uso de equipamento** e marque os itens críticos ("bloqueia o equipamento se não conforme"). Ao responder, o equipamento é obrigatório. Se algum item crítico for não conforme, **a API bloqueia o equipamento** na mesma transação da inspeção e o app mostra "NÃO UTILIZAR".
+- **Liberação**: uma inspeção aprovada não desbloqueia. Só quem tem a permissão **Liberar equipamento bloqueado** libera, informando o motivo (`POST /api/assets/:id/release`). O bloqueio manual usa `POST /api/assets/:id/block`.
+- **Medições com limites**: itens do tipo Número aceitam mínimo, máximo e unidade (ex.: 28 a 35 PSI). Valor fora da faixa conta como não conforme, abre OS e pode bloquear o equipamento.
+- **Permissões novas**: `EQUIPAMENTOS` (cadastrar e bloquear), `EDITAR_EQUIPAMENTO`, `EXCLUIR_EQUIPAMENTO` e `LIBERAR_EQUIPAMENTO`. O `npm run migrate` concede todas ao ADMIN; os demais usuários recebem em **Gerenciar Usuários** e precisam entrar de novo no app.
+- **Android**: a leitura do QR usa a câmera; o APK precisa ser gerado de novo (permissão `CAMERA` no `AndroidManifest.xml`).
+
 As rotas mutáveis geram eventos em `audit_events`; login tem limite de cinco tentativas a cada 15 minutos por processo.
 
 ### Publicação na internet (Render)

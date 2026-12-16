@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import * as pdfMake from 'pdfmake/build/pdfmake';
 import * as pdfFonts from 'pdfmake/build/vfs_fonts';
 import { Checklist, ItemChecklist } from '../models/checklist.model';
+import { Equipamento } from '../models/equipamento.model';
 import { ROTULO_RESPONSAVEL_PADRAO, TITULO_RELATORIO_PADRAO } from '../models/setor.model';
 import { classificarResposta, opcaoNaoSeAplica, opcoesNaoConformesPadrao } from '../utils/conformidade';
 
@@ -26,6 +27,8 @@ export interface DadosRelatorioChecklist {
   responsavel?: string;
   matricula?: string;
   setor?: string;
+  /** Equipamento inspecionado (ex.: "EMP-03 · EMPILHADEIRA ELÉTRICA"). */
+  equipamento?: string;
   data?: string;
   observacoes?: string;
   ordensServico?: string;
@@ -85,7 +88,10 @@ export class PdfService {
                 { text: `SETOR: ${setor}`, style: 'infoField' },
                 { text: 'RESPONSÁVEL PELO SETOR:', style: 'infoField', colSpan: 2 },
                 {}
-              ]
+              ],
+              ...(dados.equipamento
+                ? [[{ text: `EQUIPAMENTO: ${dados.equipamento}`, style: 'infoField', colSpan: 3 }, {}, {}]]
+                : [])
             ]
           },
           layout: 'box'
@@ -129,6 +135,47 @@ export class PdfService {
         tableHeader: { fontSize: 8, bold: true, alignment: 'center', fillColor: '#f0f0f0' },
         tableBody: { fontSize: 8 }
       }
+    };
+  }
+
+  /** Etiquetas com QR (conteúdo = TAG) para colar nos equipamentos. 3 por linha em A4. */
+  gerarEtiquetasQr(equipamentos: Equipamento[]): void {
+    if (!equipamentos.length) return;
+    try {
+      pdfMakeInstance.createPdf(this.montarEtiquetas(equipamentos)).open();
+    } catch (error) {
+      console.error('Erro ao gerar as etiquetas:', error);
+    }
+  }
+
+  montarEtiquetas(equipamentos: Equipamento[]): any {
+    const etiquetas = equipamentos.map(equipamento => ({
+      stack: [
+        { qr: equipamento.tag, fit: 120, alignment: 'center', margin: [0, 4, 0, 6] },
+        { text: equipamento.tag, bold: true, fontSize: 14, alignment: 'center' },
+        { text: equipamento.descricao, fontSize: 8, alignment: 'center', margin: [0, 2, 0, 0] },
+        { text: equipamento.setor, fontSize: 7, color: '#555555', alignment: 'center' }
+      ],
+      margin: [4, 6, 4, 6]
+    }));
+    const linhas: any[][] = [];
+    for (let i = 0; i < etiquetas.length; i += 3) {
+      const linha: any[] = etiquetas.slice(i, i + 3);
+      while (linha.length < 3) linha.push({ text: '' });
+      linhas.push(linha);
+    }
+    return {
+      pageSize: 'A4',
+      pageMargins: [24, 24, 24, 24],
+      content: [{
+        table: { widths: ['*', '*', '*'], dontBreakRows: true, body: linhas },
+        layout: {
+          hLineStyle: () => ({ dash: { length: 4 } }),
+          vLineStyle: () => ({ dash: { length: 4 } }),
+          hLineColor: () => '#999999',
+          vLineColor: () => '#999999'
+        }
+      }]
     };
   }
 

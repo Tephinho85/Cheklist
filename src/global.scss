@@ -379,3 +379,12 @@ ion-content {
 ion-content.ion-padding {
   --padding-bottom: calc(var(--ion-padding, 16px) + var(--ion-safe-area-bottom, 0px));
 }
+
+/* Alerta de equipamento bloqueado no pré-uso: lista de itens em linhas. */
+.alerta-bloqueio .alert-message {
+  white-space: pre-line;
+}
+
+.alerta-bloqueio .alert-head {
+  color: var(--ion-color-danger, #eb445a);
+}

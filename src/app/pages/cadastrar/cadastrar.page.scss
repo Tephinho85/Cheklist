@@ -47,3 +47,20 @@
   font-size: 0.85rem;
   color: var(--ion-color-medium, #92949c);
 }
+
+.limites {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dica {
+  margin-top: 0;
+  font-size: 0.8rem;
+  color: var(--ion-color-medium, #92949c);
+}
+
+.critico {
+  border-left: 3px solid var(--ion-color-danger, #eb445a);
+  padding-left: 8px;
+}
