@@ -49,6 +49,19 @@ export class AuthService {
     return this.usuarioLogado;
   }
 
+  ehSupervisor(): boolean {
+    return this.getUsuarioLogado()?.accessLevel === 'SUPERVISOR';
+  }
+
+  /** Setor principal e setores adicionais do usuário logado (nomes em maiúsculas, sem repetição). */
+  setoresDoUsuario(): string[] {
+    const usuario = this.getUsuarioLogado();
+    const setores = [usuario?.setor, ...(usuario?.setoresAdicionais || [])]
+      .map(setor => (setor || '').trim().toLocaleUpperCase('pt-BR'))
+      .filter(Boolean);
+    return [...new Set(setores)];
+  }
+
   temPermissao(permission: string): boolean {
     const user = this.getUsuarioLogado();
     if (user?.login?.trim().toUpperCase() === 'ADMIN') return true;

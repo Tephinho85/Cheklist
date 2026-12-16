@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { ROTULO_RESPONSAVEL_PADRAO, Setor, TITULO_RELATORIO_PADRAO } from '../models/setor.model';
+import { PRAZOS_DIAS_PADRAO, ROTULO_RESPONSAVEL_PADRAO, Setor, TITULO_RELATORIO_PADRAO } from '../models/setor.model';
 
 @Injectable({ providedIn: 'root' })
 export class SetorService {
@@ -36,7 +36,8 @@ export class SetorService {
       nome: chave,
       tituloRelatorio: TITULO_RELATORIO_PADRAO,
       rotuloResponsavel: ROTULO_RESPONSAVEL_PADRAO,
-      ativo: true
+      ativo: true,
+      prazosDias: { ...PRAZOS_DIAS_PADRAO }
     };
   }
 
@@ -69,7 +70,11 @@ export class SetorService {
       name: setor.nome,
       report_title: setor.tituloRelatorio,
       inspector_label: setor.rotuloResponsavel,
-      active: setor.ativo
+      active: setor.ativo,
+      deadline_days_low: setor.prazosDias.BAIXA,
+      deadline_days_medium: setor.prazosDias.MEDIA,
+      deadline_days_high: setor.prazosDias.ALTA,
+      deadline_days_critical: setor.prazosDias.CRITICA
     };
   }
 
@@ -78,7 +83,13 @@ export class SetorService {
       nome: row.name,
       tituloRelatorio: row.report_title || TITULO_RELATORIO_PADRAO,
       rotuloResponsavel: row.inspector_label || ROTULO_RESPONSAVEL_PADRAO,
-      ativo: row.active !== false
+      ativo: row.active !== false,
+      prazosDias: {
+        BAIXA: row.deadline_days_low ?? PRAZOS_DIAS_PADRAO.BAIXA,
+        MEDIA: row.deadline_days_medium ?? PRAZOS_DIAS_PADRAO.MEDIA,
+        ALTA: row.deadline_days_high ?? PRAZOS_DIAS_PADRAO.ALTA,
+        CRITICA: row.deadline_days_critical ?? PRAZOS_DIAS_PADRAO.CRITICA
+      }
     };
   }
 }

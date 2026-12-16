@@ -95,15 +95,33 @@ async function marcarFalhaEnvio(job, error) {
   }
 }
 
+const ROTULOS_CRITICIDADE = { BAIXA: 'Baixa', MEDIA: 'Média', ALTA: 'Alta', CRITICA: 'Crítica' };
+
+// correction_deadline é DATE: o driver pode devolver Date (meia-noite local) ou texto AAAA-MM-DD.
+function formatarPrazo(prazo) {
+  const texto = prazo instanceof Date
+    ? `${prazo.getFullYear()}-${String(prazo.getMonth() + 1).padStart(2, '0')}-${String(prazo.getDate()).padStart(2, '0')}`
+    : String(prazo).slice(0, 10);
+  const [ano, mes, dia] = texto.split('-');
+  return `${dia}/${mes}/${ano}`;
+}
+
 async function enviarEmail(transport, order) {
   const remetente = process.env.MAIL_FROM?.trim() ||
     `"Protheus 12 no-reply" <${process.env.MAIL_FROM_ADDRESS?.trim() || process.env.MAIL_USER.trim()}>`;
   const subject = `Nova Ordem de Serviço ${order.number} - ${order.area}`;
+  const origem = order.origin === 'AVULSA'
+    ? [['Origem', 'OS avulsa (corretiva)'], ['Local / equipamento', order.location]]
+    : [
+      ['Checklist', `${order.checklist_code} - ${order.checklist_description}`],
+      ['Item', `${order.item_code} - ${order.question}`]
+    ];
   const fields = [
     ['Número da OS', order.number],
-    ['Checklist', `${order.checklist_code} - ${order.checklist_description}`],
-    ['Item', `${order.item_code} - ${order.question}`],
+    ...origem,
     ['Área', order.area],
+    ['Criticidade', order.criticality ? ROTULOS_CRITICIDADE[order.criticality] : 'Não informada'],
+    ['Prazo para correção', order.correction_deadline ? formatarPrazo(order.correction_deadline) : 'A definir pelo gestor'],
     ['Responsável', order.manager_name],
     ['Irregularidade', order.irregularity],
     ['Correção solicitada', order.requested_correction],
@@ -153,7 +171,8 @@ export async function processarFilaNotificacoes() {
     try {
       const { rows } = await pool.query(
         `SELECT number, checklist_code, checklist_description, item_code, question, area,
-                manager_name, manager_email, irregularity, requested_correction, requester, opened_at
+                manager_name, manager_email, irregularity, requested_correction, requester, opened_at,
+                origin, location, criticality, correction_deadline
          FROM service_orders
          WHERE id = $1`,
         [job.service_order_id]

@@ -81,15 +81,14 @@ export class GestoresPage implements OnInit {
     }
   }
 
-  /** Supervisores escolhem qualquer setor ativo; os demais só o próprio setor. */
+  /** Supervisores escolhem qualquer setor ativo; os demais, os setores em que atuam. */
   private atualizarSetoresDisponiveis(setorAtual: string): void {
-    const usuario = this.authService.getUsuarioLogado();
-    if (usuario?.accessLevel === 'SUPERVISOR') {
+    if (this.authService.ehSupervisor()) {
       this.setoresDisponiveis = this.setorService.opcoesParaSelecao(setorAtual);
       return;
     }
     this.setoresDisponiveis = [...new Set(
-      [normalizarTextoMaiusculo(usuario?.setor), normalizarTextoMaiusculo(setorAtual)].filter(Boolean)
+      [...this.authService.setoresDoUsuario(), normalizarTextoMaiusculo(setorAtual)].filter(Boolean)
     )];
   }
 

@@ -40,6 +40,15 @@ As permissões de edição e exclusão são independentes para checklists, gesto
 
 Os setores (Segurança do Trabalho, Manutenção, Oficina, Obras...) ficam na tabela `areas` e são administrados por supervisores na tela **Setores** (`GET/POST/PUT/DELETE /api/areas`). Checklists, usuários e gestores só podem ser gravados com um setor cadastrado. Cada setor define o título do PDF e o rótulo de quem preenche. Ao atualizar a API, execute `npm run migrate`: a migração cadastra automaticamente todos os setores já usados no banco (o `SESMT` mantém o título "CHECK LIST DE SEGURANÇA" e o rótulo "RESPONSÁVEL PREENCHIMENTO SESMT"). Para juntar setores duplicados (ex.: `MANUTENCAO` e `MANUTENÇÃO`), edite um deles e renomeie para o nome do outro; o app pede confirmação e move checklists, usuários, gestores, inspeções e OS.
 
+### Vários setores por usuário, criticidade e OS avulsa
+
+- **Setores adicionais**: além do setor principal, o usuário pode atuar em outros setores (campo "Outros setores em que atua" em **Gerenciar Usuários**). Os filtros da API consideram todos eles.
+- **Prazo automático por criticidade**: cada item do checklist pode ter criticidade (baixa, média, alta, crítica). Na tela **Setores** define-se o prazo em dias de cada nível (padrão 15/7/3/1). A OS aberta com criticidade já nasce com o prazo calculado no fuso `APP_TIMEZONE` (padrão `America/Sao_Paulo`); o gestor pode alterar.
+- **Fotos no servidor**: a foto do item não conforme vira a foto "antes" da OS, e a foto "depois" registra a correção. Ficam na tabela `service_order_photos` (`GET/PUT /api/service-orders/:id/photos/antes|depois`, JPEG/PNG/WEBP até 3 MB) e aparecem em qualquer aparelho. Fotos antigas, salvas só no aparelho, continuam sendo exibidas nele.
+- **OS avulsa**: botão **Nova OS** na tela de OS, para corretivas sem checklist (setor, gestor, local/equipamento, problema, correção, criticidade e foto).
+
+Após atualizar, execute `npm run migrate` (as colunas novas são criadas com `ADD COLUMN IF NOT EXISTS`).
+
 As rotas mutáveis geram eventos em `audit_events`; login tem limite de cinco tentativas a cada 15 minutos por processo.
 
 ### Publicação na internet (Render)

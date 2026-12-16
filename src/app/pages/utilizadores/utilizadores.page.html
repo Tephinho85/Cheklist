@@ -23,6 +23,7 @@
       <ion-label>
         <h2>{{ user.nome }}</h2>
         <p>{{ user.login }} · {{ user.setor }} · {{ user.perfil }} · {{ user.nivelAcesso }}</p>
+        <p *ngIf="user.setoresAdicionais.length">Também atua em: {{ user.setoresAdicionais.join(', ') }}</p>
         <p>{{ user.podeAssinar ? 'Pode assinar' : 'Não pode assinar' }}</p>
         <ion-badge [color]="user.ativo ? 'success' : 'medium'">
           {{ user.ativo ? 'Ativo' : 'Inativo' }}
@@ -84,6 +85,16 @@
               @if (setoresDisponiveis.length === 0) {
                 <ion-note color="warning">Nenhum setor ativo. Cadastre os setores na tela Setores.</ion-note>
               }
+            </ion-item>
+            <ion-item>
+              <ion-label position="stacked">Outros setores em que atua (opcional)</ion-label>
+              <ion-select formControlName="setoresAdicionais" [multiple]="true" interface="alert"
+                placeholder="Nenhum" cancelText="Cancelar" okText="OK">
+                @for (setor of opcoesSetoresAdicionais; track setor) {
+                  <ion-select-option [value]="setor">{{ setor }}</ion-select-option>
+                }
+              </ion-select>
+              <ion-note slot="helper">O usuário vê e registra checklists, gestores e OS destes setores também.</ion-note>
             </ion-item>
             <ion-item>
               <ion-label>Perfil de assinatura</ion-label>

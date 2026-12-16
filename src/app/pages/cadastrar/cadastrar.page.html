@@ -175,6 +175,22 @@
             }
           }
 
+          @if (itemForm.get('tipoResposta')?.value) {
+            <div class="input-row mb-12">
+              <ion-select
+                label="Criticidade se não conforme (define o prazo da OS)"
+                label-placement="stacked"
+                formControlName="criticidade"
+                interface="popover"
+                class="custom-select">
+                <ion-select-option value="">Não definida (prazo informado pelo gestor)</ion-select-option>
+                @for (nivel of criticidades; track nivel.valor) {
+                  <ion-select-option [value]="nivel.valor">{{ nivel.rotulo }}</ion-select-option>
+                }
+              </ion-select>
+            </div>
+          }
+
           @if (itemForm.get('tipoResposta')?.value !== '') {
             <div class="radio-item py-4">
               <ion-checkbox formControlName="obrigatorio" justify="start" label-placement="end">

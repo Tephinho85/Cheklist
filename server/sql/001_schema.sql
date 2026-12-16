@@ -142,3 +142,23 @@ CREATE TABLE IF NOT EXISTS audit_events (
 );
 
 CREATE INDEX IF NOT EXISTS audit_events_user_created_idx ON audit_events (user_id, created_at DESC);
+-- Fase 2: usuário em vários setores, prazo automático por criticidade e OS avulsa.
+ALTER TABLE app_users ADD COLUMN IF NOT EXISTS additional_areas TEXT[] NOT NULL DEFAULT '{}';
+
+-- Prazo de correção (em dias corridos) de cada nível de criticidade, por setor.
+ALTER TABLE areas ADD COLUMN IF NOT EXISTS deadline_days_low INTEGER NOT NULL DEFAULT 15
+  CHECK (deadline_days_low BETWEEN 0 AND 365);
+ALTER TABLE areas ADD COLUMN IF NOT EXISTS deadline_days_medium INTEGER NOT NULL DEFAULT 7
+  CHECK (deadline_days_medium BETWEEN 0 AND 365);
+ALTER TABLE areas ADD COLUMN IF NOT EXISTS deadline_days_high INTEGER NOT NULL DEFAULT 3
+  CHECK (deadline_days_high BETWEEN 0 AND 365);
+ALTER TABLE areas ADD COLUMN IF NOT EXISTS deadline_days_critical INTEGER NOT NULL DEFAULT 1
+  CHECK (deadline_days_critical BETWEEN 0 AND 365);
+
+-- CHECKLIST = aberta a partir de um item não conforme; AVULSA = corretiva aberta direto na tela de OS.
+ALTER TABLE service_orders ADD COLUMN IF NOT EXISTS origin TEXT NOT NULL DEFAULT 'CHECKLIST'
+  CHECK (origin IN ('CHECKLIST', 'AVULSA'));
+ALTER TABLE service_orders ADD COLUMN IF NOT EXISTS criticality TEXT
+  CHECK (criticality IN ('BAIXA', 'MEDIA', 'ALTA', 'CRITICA'));
+-- Local ou equipamento da OS avulsa (ex.: "EMPILHADEIRA 03", "CÂMARA FRIA 2").
+ALTER TABLE service_orders ADD COLUMN IF NOT EXISTS location TEXT NOT NULL DEFAULT '';

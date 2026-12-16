@@ -63,6 +63,8 @@ export class UtilizadoresPage implements OnInit {
   private readonly userService = inject(UserAdminService);
   private readonly setorService = inject(SetorService);
   setoresDisponiveis: string[] = [];
+  /** Opções para "outros setores" (o principal é retirado na tela). */
+  setoresAdicionaisDisponiveis: string[] = [];
 
   constructor() {
     addIcons({ addOutline, createOutline, powerOutline, personOutline, trashOutline });
@@ -99,6 +101,7 @@ export class UtilizadoresPage implements OnInit {
       login: ['', Validators.required],
       nome: ['', Validators.required],
       setor: ['', Validators.required],
+      setoresAdicionais: [[] as string[]],
       perfil: ['TITULAR', Validators.required],
       nivelAcesso: ['OPERADOR', Validators.required],
       senha: ['', Validators.minLength(12)],
@@ -139,6 +142,7 @@ export class UtilizadoresPage implements OnInit {
       login: '',
       nome: '',
       setor: '',
+      setoresAdicionais: [],
       perfil: 'TITULAR',
       nivelAcesso: 'OPERADOR',
       senha: '',
@@ -147,6 +151,7 @@ export class UtilizadoresPage implements OnInit {
       permissoes: []
     });
     this.setoresDisponiveis = this.setorService.opcoesParaSelecao();
+    this.setoresAdicionaisDisponiveis = [...this.setoresDisponiveis];
     this.isModalOpen = true;
   }
 
@@ -158,6 +163,7 @@ export class UtilizadoresPage implements OnInit {
       login: user.login,
       nome: user.nome,
       setor: user.setor,
+      setoresAdicionais: [...user.setoresAdicionais],
       perfil: user.perfil,
       nivelAcesso: user.nivelAcesso,
       senha: '',
@@ -166,7 +172,16 @@ export class UtilizadoresPage implements OnInit {
       permissoes: [...user.permissoes]
     });
     this.setoresDisponiveis = this.setorService.opcoesParaSelecao(user.setor);
+    this.setoresAdicionaisDisponiveis = [...new Set([
+      ...this.setorService.opcoesParaSelecao(),
+      ...user.setoresAdicionais
+    ])].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     this.isModalOpen = true;
+  }
+
+  get opcoesSetoresAdicionais(): string[] {
+    const principal = this.userForm?.get('setor')?.value;
+    return this.setoresAdicionaisDisponiveis.filter(setor => setor !== principal);
   }
 
   fecharModal(): void {
@@ -203,6 +218,7 @@ export class UtilizadoresPage implements OnInit {
       login: normalizarTextoMaiusculo(dados.login),
       nome: normalizarTextoMaiusculo(dados.nome),
       setor: normalizarTextoMaiusculo(dados.setor),
+      setoresAdicionais: (dados.setoresAdicionais || []).filter((setor: string) => setor !== dados.setor),
       perfil: dados.perfil,
       nivelAcesso: dados.nivelAcesso,
       podeAssinar: Boolean(dados.podeAssinar),
@@ -233,6 +249,7 @@ export class UtilizadoresPage implements OnInit {
       login: user.login,
       nome: user.nome,
       setor: user.setor,
+      setoresAdicionais: user.setoresAdicionais,
       perfil: user.perfil,
       nivelAcesso: user.nivelAcesso,
       podeAssinar: user.podeAssinar,

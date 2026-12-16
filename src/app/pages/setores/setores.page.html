@@ -43,6 +43,8 @@
         <h2>{{ setor.nome }}</h2>
         <p>Título do PDF: {{ setor.tituloRelatorio }}</p>
         <p>Responsável no PDF: {{ setor.rotuloResponsavel }}</p>
+        <p>Prazos da OS: baixa {{ setor.prazosDias.BAIXA }}d · média {{ setor.prazosDias.MEDIA }}d ·
+          alta {{ setor.prazosDias.ALTA }}d · crítica {{ setor.prazosDias.CRITICA }}d</p>
         <ion-badge [color]="setor.ativo ? 'success' : 'medium'">
           {{ setor.ativo ? 'Ativo' : 'Inativo' }}
         </ion-badge>
@@ -97,6 +99,18 @@
               <ion-input appUppercase formControlName="rotuloResponsavel"
                 [placeholder]="rotuloPadrao"></ion-input>
             </ion-item>
+            <div formGroupName="prazosDias" class="prazos">
+              <p class="prazos-titulo">Prazo da OS por criticidade (dias corridos)</p>
+              @for (nivel of criticidades; track nivel.valor) {
+                <ion-item>
+                  <ion-label position="stacked">{{ nivel.rotulo }}</ion-label>
+                  <ion-input type="number" min="0" max="365" inputmode="numeric" [formControlName]="nivel.valor"></ion-input>
+                </ion-item>
+              }
+              <ion-note color="medium" class="ion-padding-horizontal">
+                Quando um item não conforme tem criticidade, a OS já nasce com este prazo. O gestor pode alterar depois.
+              </ion-note>
+            </div>
             <ion-item>
               <ion-label>Setor ativo</ion-label>
               <ion-toggle formControlName="ativo" slot="end"></ion-toggle>

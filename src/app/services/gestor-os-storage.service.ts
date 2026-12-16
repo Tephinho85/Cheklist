@@ -67,6 +67,9 @@ export class GestorOsStorageService {
       return rows.map(item => ({
         id: item.id,
         numero: item.number,
+        origem: item.origin === 'AVULSA' ? 'AVULSA' : 'CHECKLIST',
+        criticidade: item.criticality || null,
+        local: item.location || '',
         inspecaoId: item.inspection_id,
         codigoChecklist: item.checklist_code,
         descricaoChecklist: item.checklist_description,

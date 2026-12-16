@@ -308,6 +308,28 @@
             <ion-label position="stacked">Correção solicitada</ion-label>
             <ion-textarea appUppercase formControlName="correcaoSolicitada" rows="3" placeholder="Descreva a ação necessária"></ion-textarea>
           </ion-item>
+          <ion-item>
+            <ion-label position="stacked">Criticidade</ion-label>
+            <ion-select formControlName="criticidade" interface="popover" placeholder="Não definida">
+              <ion-select-option value="">Não definida</ion-select-option>
+              <ion-select-option *ngFor="let nivel of criticidades" [value]="nivel.valor">{{ nivel.rotulo }}</ion-select-option>
+            </ion-select>
+            <ion-note slot="helper">{{ prazoPrevistoOs }}</ion-note>
+          </ion-item>
+          <ion-item lines="none">
+            <ion-label position="stacked">Foto da não conformidade (opcional)</ion-label>
+            <label class="photo-control">
+              <ion-icon name="camera-outline" aria-hidden="true"></ion-icon>
+              {{ fotoNaoConformidade ? 'Trocar foto' : 'Tirar ou escolher foto' }}
+              <input type="file" accept="image/*" capture="environment" (change)="selecionarFotoNaoConformidade($event)">
+            </label>
+          </ion-item>
+          <div *ngIf="urlPreviaFoto" class="photo-preview">
+            <img [src]="urlPreviaFoto" alt="Foto da não conformidade">
+            <ion-button fill="clear" color="danger" size="small" type="button" (click)="limparFotoNaoConformidade()">
+              Remover foto
+            </ion-button>
+          </div>
         </ion-list>
         <ion-button expand="block" type="submit" [disabled]="solicitacaoOsForm.invalid">
           Gerar OS automaticamente

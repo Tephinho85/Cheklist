@@ -8,7 +8,8 @@ import {
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { addOutline, businessOutline, createOutline, trashOutline } from 'ionicons/icons';
-import { ROTULO_RESPONSAVEL_PADRAO, Setor, TITULO_RELATORIO_PADRAO } from '../../models/setor.model';
+import { PRAZOS_DIAS_PADRAO, ROTULO_RESPONSAVEL_PADRAO, Setor, TITULO_RELATORIO_PADRAO } from '../../models/setor.model';
+import { CRITICIDADES } from '../../models/checklist.model';
 import { SetorService } from '../../services/setor.service';
 import { AuthService } from '../../services/auth.service';
 import { UppercaseInputDirective } from '../../directives/uppercase-input.directive';
@@ -35,6 +36,7 @@ export class SetoresPage implements OnInit {
 
   readonly tituloPadrao = TITULO_RELATORIO_PADRAO;
   readonly rotuloPadrao = ROTULO_RESPONSAVEL_PADRAO;
+  readonly criticidades = CRITICIDADES;
 
   private readonly fb = inject(FormBuilder);
   private readonly changeDetector = inject(ChangeDetectorRef);
@@ -48,8 +50,18 @@ export class SetoresPage implements OnInit {
     nome: ['', [Validators.required, Validators.maxLength(60)]],
     tituloRelatorio: [TITULO_RELATORIO_PADRAO],
     rotuloResponsavel: [ROTULO_RESPONSAVEL_PADRAO],
-    ativo: [true]
+    ativo: [true],
+    prazosDias: this.fb.group({
+      BAIXA: [PRAZOS_DIAS_PADRAO.BAIXA, this.validadoresPrazo()],
+      MEDIA: [PRAZOS_DIAS_PADRAO.MEDIA, this.validadoresPrazo()],
+      ALTA: [PRAZOS_DIAS_PADRAO.ALTA, this.validadoresPrazo()],
+      CRITICA: [PRAZOS_DIAS_PADRAO.CRITICA, this.validadoresPrazo()]
+    })
   });
+
+  private validadoresPrazo() {
+    return [Validators.required, Validators.min(0), Validators.max(365), Validators.pattern(/^\d+$/)];
+  }
 
   constructor() {
     addIcons({ addOutline, businessOutline, createOutline, trashOutline });
@@ -97,7 +109,8 @@ export class SetoresPage implements OnInit {
       nome: '',
       tituloRelatorio: TITULO_RELATORIO_PADRAO,
       rotuloResponsavel: ROTULO_RESPONSAVEL_PADRAO,
-      ativo: true
+      ativo: true,
+      prazosDias: { ...PRAZOS_DIAS_PADRAO }
     });
     this.isModalOpen = true;
   }
@@ -125,7 +138,13 @@ export class SetoresPage implements OnInit {
       nome: normalizarTextoMaiusculo(dados.nome),
       tituloRelatorio: normalizarTextoMaiusculo(dados.tituloRelatorio) || TITULO_RELATORIO_PADRAO,
       rotuloResponsavel: normalizarTextoMaiusculo(dados.rotuloResponsavel) || ROTULO_RESPONSAVEL_PADRAO,
-      ativo: dados.ativo ?? true
+      ativo: dados.ativo ?? true,
+      prazosDias: {
+        BAIXA: Number(dados.prazosDias?.BAIXA),
+        MEDIA: Number(dados.prazosDias?.MEDIA),
+        ALTA: Number(dados.prazosDias?.ALTA),
+        CRITICA: Number(dados.prazosDias?.CRITICA)
+      }
     };
 
     try {

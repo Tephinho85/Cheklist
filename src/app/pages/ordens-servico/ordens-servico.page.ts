@@ -3,15 +3,19 @@ import { CommonModule, DatePipe } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
   AlertController, IonBadge, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList,
-  IonInput, IonMenuButton, IonModal, IonSelect, IonSelectOption, IonTextarea, IonTitle,
+  IonInput, IonMenuButton, IonModal, IonNote, IonSelect, IonSelectOption, IonTextarea, IonTitle,
   IonToolbar, ToastController
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { cameraOutline, sendOutline, printOutline, createOutline, trashOutline } from 'ionicons/icons';
-import { AcompanhamentoOs, CategoriaPrazoOs, SolicitacaoOs, StatusSolicitacaoOs } from '../../models/checklist.model';
+import { addOutline, cameraOutline, sendOutline, printOutline, createOutline, trashOutline } from 'ionicons/icons';
+import {
+  AcompanhamentoOs, CRITICIDADES, CategoriaPrazoOs, Criticidade, GestorArea, SolicitacaoOs, StatusSolicitacaoOs,
+  rotuloCriticidade
+} from '../../models/checklist.model';
+import { SetorService } from '../../services/setor.service';
 import { GestorOsStorageService } from '../../services/gestor-os-storage.service';
 import { OsNotificationService } from '../../services/os-notification.service';
-import { OsPhotoStorageService } from '../../services/os-photo-storage.service';
+import { OsPhotoStorageService, TipoFotoOs } from '../../services/os-photo-storage.service';
 import { OsPrazoService } from '../../services/os-prazo.service';
 import { AuthService } from '../../services/auth.service';
 import { UppercaseInputDirective } from '../../directives/uppercase-input.directive';
@@ -25,7 +29,7 @@ import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
   imports: [
     CommonModule, DatePipe, ReactiveFormsModule, UppercaseInputDirective, IonBadge, IonButton, IonButtons,
     IonContent, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList,
-    IonMenuButton, IonModal, IonSelect, IonSelectOption, IonTextarea, IonTitle, IonToolbar
+    IonMenuButton, IonModal, IonNote, IonSelect, IonSelectOption, IonTextarea, IonTitle, IonToolbar
   ]
 })
 export class OrdensServicoPage implements OnInit, OnDestroy {
@@ -35,6 +39,17 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
   solicitacaoAtual: SolicitacaoOs | null = null;
   acompanhamentoForm!: FormGroup;
   urlsFoto: Record<string, string> = {};
+  readonly criticidades = CRITICIDADES;
+  readonly rotuloCriticidade = rotuloCriticidade;
+
+  // OS avulsa (corretiva, sem checklist)
+  novaOsAberta = false;
+  novaOsForm!: FormGroup;
+  gestores: GestorArea[] = [];
+  setoresNovaOs: string[] = [];
+  fotoNovaOs: File | null = null;
+  urlPreviaNovaOs: string | null = null;
+  salvandoNovaOs = false;
   private temporizadorLembretes?: ReturnType<typeof setInterval>;
   private primeiraEntrada = true;
 
@@ -47,9 +62,14 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
   private readonly authService = inject(AuthService);
   private readonly toastController = inject(ToastController);
   private readonly alertController = inject(AlertController);
+  private readonly setorService = inject(SetorService);
 
   constructor() {
-    addIcons({ cameraOutline, sendOutline, printOutline, createOutline, trashOutline });
+    addIcons({ addOutline, cameraOutline, sendOutline, printOutline, createOutline, trashOutline });
+  }
+
+  get podeAbrirOs(): boolean {
+    return this.authService.temPermissao('ORDENS_SERVICO');
   }
 
   get podeEditarOs(): boolean {
@@ -64,7 +84,16 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
     this.acompanhamentoForm = this.fb.group({
       prazoCorrecao: [''],
       status: ['PENDENTE', Validators.required],
+      criticidade: [''],
       observacao: ['']
+    });
+    this.novaOsForm = this.fb.group({
+      area: ['', Validators.required],
+      gestorId: ['', Validators.required],
+      local: ['', Validators.required],
+      irregularidade: ['', Validators.required],
+      correcaoSolicitada: ['', Validators.required],
+      criticidade: ['MEDIA']
     });
 
     void this.atualizarDados();
@@ -74,6 +103,191 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     if (this.temporizadorLembretes) clearInterval(this.temporizadorLembretes);
     Object.values(this.urlsFoto).forEach(url => URL.revokeObjectURL(url));
+    this.limparFotoNovaOs();
+  }
+
+  // ---------- OS avulsa ----------
+
+  async abrirNovaOs(): Promise<void> {
+    if (!this.podeAbrirOs) return;
+    try {
+      const [gestores] = await Promise.all([this.storage.getGestores(), this.setorService.listar()]);
+      this.gestores = gestores;
+    } catch (error: any) {
+      console.error('Erro ao preparar nova OS:', error);
+      await this.mostrarToast(error.error?.error || 'Não foi possível carregar setores e gestores.', 'danger');
+      return;
+    }
+    this.setoresNovaOs = this.authService.ehSupervisor()
+      ? this.setorService.opcoesParaSelecao()
+      : this.authService.setoresDoUsuario();
+    this.novaOsForm.reset({
+      area: this.setoresNovaOs.length === 1 ? this.setoresNovaOs[0] : '',
+      gestorId: '',
+      local: '',
+      irregularidade: '',
+      correcaoSolicitada: '',
+      criticidade: 'MEDIA'
+    });
+    this.aoMudarSetorNovaOs();
+    this.limparFotoNovaOs();
+    this.novaOsAberta = true;
+  }
+
+  fecharNovaOs(): void {
+    this.novaOsAberta = false;
+    this.limparFotoNovaOs();
+  }
+
+  get gestoresNovaOs(): GestorArea[] {
+    const area = this.novaOsForm?.get('area')?.value || '';
+    return this.gestores.filter(gestor => gestor.ativo && this.mesmoSetor(gestor.area, area));
+  }
+
+  /** Ao trocar o setor, sugere o gestor quando houver um só. */
+  aoMudarSetorNovaOs(): void {
+    const gestores = this.gestoresNovaOs;
+    const atual = this.novaOsForm.get('gestorId')?.value;
+    if (!gestores.some(gestor => gestor.id === atual)) {
+      this.novaOsForm.patchValue({ gestorId: gestores.length === 1 ? gestores[0].id : '' });
+    }
+  }
+
+  get prazoPrevistoNovaOs(): string {
+    const criticidade = this.novaOsForm?.get('criticidade')?.value as Criticidade | '';
+    const area = this.novaOsForm?.get('area')?.value;
+    if (!criticidade) return 'Sem criticidade: o gestor informa o prazo.';
+    if (!area) return 'Escolha o setor para ver o prazo.';
+    const dias = this.setorService.configuracao(area).prazosDias[criticidade];
+    const prazo = new Date();
+    prazo.setDate(prazo.getDate() + dias);
+    return `Prazo automático: ${dias} dia(s), até ${prazo.toLocaleDateString('pt-BR')}.`;
+  }
+
+  selecionarFotoNovaOs(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const arquivo = input.files?.[0] || null;
+    this.limparFotoNovaOs();
+    if (!arquivo) return;
+    if (!arquivo.type.startsWith('image/')) {
+      void this.mostrarToast('Selecione um arquivo de imagem.', 'warning');
+      input.value = '';
+      return;
+    }
+    this.fotoNovaOs = arquivo;
+    this.urlPreviaNovaOs = URL.createObjectURL(arquivo);
+  }
+
+  limparFotoNovaOs(): void {
+    if (this.urlPreviaNovaOs) URL.revokeObjectURL(this.urlPreviaNovaOs);
+    this.urlPreviaNovaOs = null;
+    this.fotoNovaOs = null;
+  }
+
+  async salvarNovaOs(): Promise<void> {
+    if (!this.podeAbrirOs || this.salvandoNovaOs) return;
+    if (this.novaOsForm.invalid) {
+      this.novaOsForm.markAllAsTouched();
+      await this.mostrarToast('Preencha setor, gestor, local, problema e correção.', 'warning');
+      return;
+    }
+    const dados = this.novaOsForm.getRawValue();
+    const gestor = this.gestoresNovaOs.find(candidato => candidato.id === dados.gestorId);
+    if (!gestor) {
+      await this.mostrarToast('Selecione um gestor ativo do setor.', 'warning');
+      return;
+    }
+
+    const agora = new Date().toISOString();
+    const solicitante = normalizarTextoMaiusculo(this.authService.getUsuarioLogado()?.nome || 'Usuário não identificado');
+    const local = normalizarTextoMaiusculo(dados.local);
+    const solicitacao: SolicitacaoOs = {
+      id: this.criarId('os'),
+      numero: '',
+      origem: 'AVULSA',
+      criticidade: (dados.criticidade as Criticidade) || null,
+      local,
+      inspecaoId: '',
+      codigoChecklist: '',
+      descricaoChecklist: '',
+      revisaoChecklist: '',
+      item: '',
+      pergunta: '',
+      resposta: '',
+      irregularidade: normalizarTextoMaiusculo(dados.irregularidade),
+      correcaoSolicitada: normalizarTextoMaiusculo(dados.correcaoSolicitada),
+      area: dados.area,
+      gestorId: gestor.id,
+      gestorNome: gestor.nome,
+      gestorEmail: gestor.email,
+      gestorWhatsapp: gestor.whatsapp,
+      solicitante,
+      abertaEm: agora,
+      criadaEm: agora,
+      prazoCorrecao: null,
+      informadoPor: null,
+      dataConclusao: null,
+      status: 'PENDENTE',
+      notificacaoStatus: 'PENDENTE',
+      historico: [{
+        id: this.criarId('evento'),
+        data: agora,
+        autor: solicitante,
+        tipo: 'ABERTURA',
+        descricao: `OS avulsa aberta para ${local}.`
+      }],
+      observacoes: '',
+      fotoAntesId: null,
+      fotoDepoisId: null
+    };
+
+    this.salvandoNovaOs = true;
+    let numero = '';
+    try {
+      const criada = await this.storage.saveSolicitacao(solicitacao);
+      numero = criada?.number || '';
+    } catch (error: any) {
+      console.error('Erro ao abrir OS avulsa:', error);
+      await this.mostrarToast(error.error?.error || 'Não foi possível abrir a OS.', 'danger');
+      this.salvandoNovaOs = false;
+      return;
+    }
+
+    let falhaFoto = false;
+    if (this.fotoNovaOs) {
+      try {
+        await this.photoStorage.enviar(solicitacao.id, 'antes', this.fotoNovaOs);
+      } catch (error) {
+        falhaFoto = true;
+        console.error('OS avulsa criada, mas a foto não foi enviada:', error);
+      }
+    }
+    this.salvandoNovaOs = false;
+    this.fecharNovaOs();
+    await this.carregarSolicitacoes();
+    await this.mostrarToast(
+      falhaFoto
+        ? `OS ${numero} aberta, mas a foto não foi enviada. Anexe-a em "Editar / acompanhar".`
+        : `OS ${numero} aberta. O e-mail ao gestor está na fila do servidor.`,
+      falhaFoto ? 'warning' : 'success'
+    );
+  }
+
+  private mesmoSetor(a: string, b: string): boolean {
+    return (a || '').trim().toLocaleUpperCase('pt-BR') === (b || '').trim().toLocaleUpperCase('pt-BR');
+  }
+
+  /** Título da OS na lista: o item do checklist ou, na avulsa, o local/equipamento. */
+  tituloOs(solicitacao: SolicitacaoOs): string {
+    return solicitacao.origem === 'AVULSA'
+      ? `${solicitacao.numero} · OS avulsa · ${solicitacao.local || 'local não informado'}`
+      : `${solicitacao.numero} · Checklist ${solicitacao.codigoChecklist} · item ${solicitacao.item}`;
+  }
+
+  corCriticidade(criticidade?: Criticidade | null): string {
+    if (!criticidade) return 'medium';
+    const cores: Record<Criticidade, string> = { BAIXA: 'success', MEDIA: 'warning', ALTA: 'danger', CRITICA: 'danger' };
+    return cores[criticidade];
   }
 
   // Agora é async e usa await
@@ -152,9 +366,30 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
     }
 
     try {
-      const fotoAntes = await this.obterFotoParaImpressao(solicitacao.fotoAntesId);
-      const fotoDepois = await this.obterFotoParaImpressao(solicitacao.fotoDepoisId);
-      const dataAbertura = this.formatarDataHora(solicitacao.abertaEm);
+      const fotoAntes = await this.obterFotoParaImpressao(solicitacao, 'antes');
+      const fotoDepois = await this.obterFotoParaImpressao(solicitacao, 'depois');
+      const avulsa = solicitacao.origem === 'AVULSA';
+      const subtitulo = avulsa
+        ? `OS avulsa (corretiva) · ${this.escaparHtml(solicitacao.local || 'Local não informado')}`
+        : `Checklist ${this.escaparHtml(solicitacao.codigoChecklist)} · Revisão ${this.escaparHtml(solicitacao.revisaoChecklist || '-')} · Item ${this.escaparHtml(solicitacao.item)}`;
+      const identificacao = avulsa
+        ? [
+          this.campoImpressao('Origem', 'OS avulsa (corretiva)'),
+          this.campoImpressao('Área responsável', solicitacao.area),
+          this.campoImpressao('Local / equipamento', solicitacao.local),
+          this.campoImpressao('Criticidade', rotuloCriticidade(solicitacao.criticidade)),
+          this.campoImpressao('Solicitante', solicitacao.solicitante),
+          this.campoImpressao('Data de abertura', this.formatarDataHora(solicitacao.abertaEm))
+        ].join('')
+        : [
+          this.campoImpressao('Checklist', solicitacao.descricaoChecklist),
+          this.campoImpressao('Área responsável', solicitacao.area),
+          this.campoImpressao('Pergunta / verificação', solicitacao.pergunta),
+          this.campoImpressao('Resposta registrada', solicitacao.resposta),
+          this.campoImpressao('Criticidade', rotuloCriticidade(solicitacao.criticidade)),
+          this.campoImpressao('Solicitante', solicitacao.solicitante),
+          this.campoImpressao('Data de abertura', this.formatarDataHora(solicitacao.abertaEm))
+        ].join('');
       const dataConclusao = solicitacao.dataConclusao
         ? this.formatarDataHora(solicitacao.dataConclusao)
         : 'Não concluída';
@@ -201,18 +436,11 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
           <body>
             <header class="header">
               <h1>Ordem de Serviço ${this.escaparHtml(solicitacao.numero)}</h1>
-              <p class="subtitle">Checklist ${this.escaparHtml(solicitacao.codigoChecklist)} · Revisão ${this.escaparHtml(solicitacao.revisaoChecklist || '-')} · Item ${this.escaparHtml(solicitacao.item)}</p>
+              <p class="subtitle">${subtitulo}</p>
             </header>
 
             <h2>Identificação</h2>
-            <div class="grid">
-              ${this.campoImpressao('Checklist', solicitacao.descricaoChecklist)}
-              ${this.campoImpressao('Área responsável', solicitacao.area)}
-              ${this.campoImpressao('Pergunta / verificação', solicitacao.pergunta)}
-              ${this.campoImpressao('Resposta registrada', solicitacao.resposta)}
-              ${this.campoImpressao('Solicitante', solicitacao.solicitante)}
-              ${this.campoImpressao('Data de abertura', dataAbertura)}
-            </div>
+            <div class="grid">${identificacao}</div>
 
             <h2>Descrição da solicitação</h2>
             <p class="label">Irregularidade identificada</p>
@@ -271,13 +499,14 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
   private fotoImpressao(rotulo: string, dataUrl: string | null, fotoId?: string | null): string {
     const evidencia = dataUrl
       ? `<img src="${dataUrl}" alt="${this.escaparHtml(rotulo)}">`
-      : `<p>${fotoId ? 'Evidência cadastrada, mas indisponível neste dispositivo.' : 'Nenhuma foto anexada.'}</p>`;
+      : `<p>${fotoId ? 'Evidência cadastrada, mas não foi possível carregá-la.' : 'Nenhuma foto anexada.'}</p>`;
     return `<div class="photo"><span class="label">${this.escaparHtml(rotulo)}</span>${evidencia}</div>`;
   }
 
-  private async obterFotoParaImpressao(id?: string | null): Promise<string | null> {
+  private async obterFotoParaImpressao(solicitacao: SolicitacaoOs, tipo: TipoFotoOs): Promise<string | null> {
+    const id = tipo === 'antes' ? solicitacao.fotoAntesId : solicitacao.fotoDepoisId;
     if (!id) return null;
-    const foto = await this.photoStorage.obter(id);
+    const foto = await this.photoStorage.obter(solicitacao.id, tipo).catch(() => null);
     if (!foto) return null;
 
     return new Promise((resolve, reject) => {
@@ -319,8 +548,9 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
   abrirDetalhes(solicitacao: SolicitacaoOs): void {
     this.solicitacaoAtual = solicitacao;
     this.acompanhamentoForm.reset({
-      prazoCorrecao: solicitacao.prazoCorrecao || '',
+      prazoCorrecao: solicitacao.prazoCorrecao ? solicitacao.prazoCorrecao.slice(0, 10) : '',
       status: solicitacao.status,
+      criticidade: solicitacao.criticidade || '',
       observacao: ''
     });
     this.detalhesAbertos = true;
@@ -343,10 +573,21 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
     const usuario = normalizarTextoMaiusculo(this.authService.getUsuarioLogado()?.nome || 'Usuário não identificado');
     const agora = new Date().toISOString();
     const prazoNovo = dados.prazoCorrecao || null;
+    const prazoAtual = atual.prazoCorrecao ? atual.prazoCorrecao.slice(0, 10) : null;
     const statusNovo = dados.status as StatusSolicitacaoOs;
+    const criticidadeNova = (dados.criticidade as Criticidade) || null;
     const eventos: AcompanhamentoOs[] = [];
 
-    if (prazoNovo !== (atual.prazoCorrecao || null)) {
+    if (criticidadeNova !== (atual.criticidade || null)) {
+      eventos.push({
+        id: this.criarId('evento'),
+        data: agora,
+        autor: usuario,
+        tipo: 'OBSERVACAO',
+        descricao: `Criticidade alterada para ${rotuloCriticidade(criticidadeNova)}.`
+      });
+    }
+    if (prazoNovo !== prazoAtual) {
       eventos.push({
         id: this.criarId('evento'),
         data: agora,
@@ -385,15 +626,30 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
     const atualizada: SolicitacaoOs = {
       ...atual,
       prazoCorrecao: prazoNovo,
-      informadoPor: prazoNovo !== (atual.prazoCorrecao || null) ? usuario : atual.informadoPor || null,
+      informadoPor: prazoNovo !== prazoAtual ? usuario : atual.informadoPor || null,
+      criticidade: criticidadeNova,
       status: statusNovo,
       dataConclusao: statusNovo === 'CONCLUIDA' ? atual.dataConclusao || agora : null,
       observacoes: novaObservacao,
       historico: [...(atual.historico || []), ...eventos]
     };
 
-    // Atualiza na API e recarrega
-    await this.storage.atualizarSolicitacao(atual.id, atualizada);
+    // Atualiza na API (só os campos que o servidor aceita) e recarrega
+    try {
+      await this.storage.atualizarSolicitacao(atual.id, {
+        prazoCorrecao: atualizada.prazoCorrecao,
+        informadoPor: atualizada.informadoPor,
+        status: atualizada.status,
+        dataConclusao: atualizada.dataConclusao,
+        observacoes: atualizada.observacoes,
+        historico: atualizada.historico,
+        criticidade: atualizada.criticidade
+      });
+    } catch (error: any) {
+      console.error('Erro ao salvar acompanhamento da OS:', error);
+      await this.mostrarToast(error.error?.error || 'Não foi possível salvar a atualização.', 'danger');
+      return;
+    }
     await this.carregarSolicitacoes();
     
     this.solicitacaoAtual = atualizada;
@@ -401,7 +657,7 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
     if (statusNovo === 'CONCLUIDA') this.fecharDetalhes();
   }
 
-  async selecionarFoto(event: Event, tipo: 'antes' | 'depois'): Promise<void> {
+  async selecionarFoto(event: Event, tipo: TipoFotoOs): Promise<void> {
     if (!this.podeEditarOs) return;
     const arquivo = (event.target as HTMLInputElement).files?.[0];
     const solicitacao = this.solicitacaoAtual;
@@ -409,7 +665,7 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
 
     const fotoId = `${solicitacao.id}-${tipo}`;
     try {
-      await this.photoStorage.salvar(fotoId, arquivo);
+      await this.photoStorage.enviar(solicitacao.id, tipo, arquivo);
       const agora = new Date().toISOString();
       const usuario = this.authService.getUsuarioLogado()?.nome || 'Usuário não identificado';
       const evento: AcompanhamentoOs = {
@@ -427,23 +683,26 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
         ...alteracoes,
         historico: [...(solicitacao.historico || []), evento]
       };
-      
-      await this.storage.atualizarSolicitacao(solicitacao.id, atualizada);
+
+      await this.storage.atualizarSolicitacao(solicitacao.id, { historico: atualizada.historico });
       this.solicitacaoAtual = atualizada;
       await this.carregarFoto(atualizada, tipo);
       await this.carregarSolicitacoes();
       
-    } catch (error) {
+    } catch (error: any) {
       console.error('Erro ao armazenar foto da OS:', error);
-      await this.mostrarToast('Não foi possível armazenar a foto.', 'danger');
+      await this.mostrarToast(error?.error?.error || 'Não foi possível enviar a foto.', 'danger');
     }
   }
 
-  private async carregarFoto(solicitacao: SolicitacaoOs, tipo: 'antes' | 'depois'): Promise<void> {
+  private async carregarFoto(solicitacao: SolicitacaoOs, tipo: TipoFotoOs): Promise<void> {
     const id = tipo === 'antes' ? solicitacao.fotoAntesId : solicitacao.fotoDepoisId;
     const chave = `${solicitacao.id}:${tipo}`;
     if (!id) return;
-    const blob = await this.photoStorage.obter(id);
+    const blob = await this.photoStorage.obter(solicitacao.id, tipo).catch(error => {
+      console.error('Erro ao carregar foto da OS:', error);
+      return null;
+    });
     if (!blob) return;
     if (this.urlsFoto[chave]) URL.revokeObjectURL(this.urlsFoto[chave]);
     this.urlsFoto[chave] = URL.createObjectURL(blob);
@@ -507,9 +766,10 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
               await this.storage.excluirSolicitacao(solicitacao.id);
               let falhaAoLimparFotos = false;
               try {
+                // No servidor as fotos saem junto com a OS; aqui só se limpa a cópia antiga do aparelho.
                 await Promise.all([
-                  this.photoStorage.remover(solicitacao.fotoAntesId || `${solicitacao.id}-antes`),
-                  this.photoStorage.remover(solicitacao.fotoDepoisId || `${solicitacao.id}-depois`)
+                  this.photoStorage.removerLocal(`${solicitacao.id}-antes`),
+                  this.photoStorage.removerLocal(`${solicitacao.id}-depois`)
                 ]);
               } catch (error) {
                 falhaAoLimparFotos = true;

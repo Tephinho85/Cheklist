@@ -10,12 +10,13 @@ import {
   AlertController, ToastController 
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { copyOutline, createOutline, trashOutline, saveOutline, chevronDownOutline, printOutline, timeOutline, searchOutline, closeOutline } from 'ionicons/icons';
+import { cameraOutline, copyOutline, createOutline, trashOutline, saveOutline, chevronDownOutline, printOutline, timeOutline, searchOutline, closeOutline } from 'ionicons/icons';
 import { DadosRelatorioChecklist, PdfService, RespostaRelatorio } from '../../services/pdf.service';
 import { SetorService } from '../../services/setor.service';
 import { respostaNaoConforme } from '../../utils/conformidade';
 import { ChecklistStorageService } from '../../services/checklist-storage.service';
-import { Checklist, GestorArea, HistoricoInspecao, ItemChecklist, SolicitacaoOs } from '../../models/checklist.model';
+import { CRITICIDADES, Checklist, Criticidade, GestorArea, HistoricoInspecao, ItemChecklist, SolicitacaoOs } from '../../models/checklist.model';
+import { OsPhotoStorageService } from '../../services/os-photo-storage.service';
 import { GestorOsStorageService } from '../../services/gestor-os-storage.service';
 import { AuthService } from '../../services/auth.service';
 import { UppercaseInputDirective } from '../../directives/uppercase-input.directive';
@@ -68,9 +69,14 @@ export class ResponderPage implements OnInit {
   private gestorOsStorage = inject(GestorOsStorageService);
   private authService = inject(AuthService);
   private setorService = inject(SetorService);
+  private photoStorage = inject(OsPhotoStorageService);
+  readonly criticidades = CRITICIDADES;
+  /** Foto da não conformidade escolhida no modal da OS (enviada depois que a OS é criada). */
+  fotoNaoConformidade: File | null = null;
+  urlPreviaFoto: string | null = null;
   
   constructor() {
-    addIcons({ copyOutline, createOutline, trashOutline, saveOutline, chevronDownOutline, printOutline, timeOutline, searchOutline, closeOutline });
+    addIcons({ cameraOutline, copyOutline, createOutline, trashOutline, saveOutline, chevronDownOutline, printOutline, timeOutline, searchOutline, closeOutline });
   }
 
   async ionViewWillEnter() {
@@ -86,7 +92,8 @@ export class ResponderPage implements OnInit {
     this.solicitacaoOsForm = this.fb.group({
       gestorId: ['', Validators.required],
       irregularidade: ['', Validators.required],
-      correcaoSolicitada: ['', Validators.required]
+      correcaoSolicitada: ['', Validators.required],
+      criticidade: ['']
     });
   }
 
@@ -423,8 +430,10 @@ export class ResponderPage implements OnInit {
     this.solicitacaoOsForm.reset({
       gestorId: gestoresDaArea.length === 1 ? gestoresDaArea[0].id : '',
       irregularidade: this.checklistForm.get(chaveObservacao)?.value || '',
-      correcaoSolicitada: ''
+      correcaoSolicitada: '',
+      criticidade: item.criticidade || ''
     });
+    this.limparFotoNaoConformidade();
     this.changeDetector.markForCheck();
     this.exibirModalSolicitacaoOs = true;
   }
@@ -432,7 +441,38 @@ export class ResponderPage implements OnInit {
   fecharModalSolicitacaoOs(): void {
     this.exibirModalSolicitacaoOs = false;
     this.itemOsSelecionado = null;
+    this.limparFotoNaoConformidade();
     this.changeDetector.markForCheck();
+  }
+
+  selecionarFotoNaoConformidade(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const arquivo = input.files?.[0] || null;
+    this.limparFotoNaoConformidade();
+    if (!arquivo) return;
+    if (!arquivo.type.startsWith('image/')) {
+      void this.exibirToastAviso('Selecione um arquivo de imagem.');
+      input.value = '';
+      return;
+    }
+    this.fotoNaoConformidade = arquivo;
+    this.urlPreviaFoto = URL.createObjectURL(arquivo);
+  }
+
+  limparFotoNaoConformidade(): void {
+    if (this.urlPreviaFoto) URL.revokeObjectURL(this.urlPreviaFoto);
+    this.urlPreviaFoto = null;
+    this.fotoNaoConformidade = null;
+  }
+
+  /** Texto do prazo que a OS vai receber pela criticidade escolhida (configuração do setor). */
+  get prazoPrevistoOs(): string {
+    const criticidade = this.solicitacaoOsForm?.get('criticidade')?.value as Criticidade | '';
+    if (!criticidade) return 'Sem criticidade: o gestor informa o prazo.';
+    const dias = this.setorService.configuracao(this.checklistAtual?.setor).prazosDias[criticidade];
+    const prazo = new Date();
+    prazo.setDate(prazo.getDate() + dias);
+    return `Prazo automático: ${dias} dia(s), até ${prazo.toLocaleDateString('pt-BR')}.`;
   }
 
   async salvarSolicitacaoOs(): Promise<void> {
@@ -459,6 +499,8 @@ export class ResponderPage implements OnInit {
     const solicitacao: SolicitacaoOs = {
       id: this.criarId('os'),
       numero: this.gestorOsStorage.gerarProximoNumero(),
+      origem: 'CHECKLIST',
+      criticidade: (dados.criticidade as Criticidade) || null,
       inspecaoId: this.obterInspecaoEmAndamentoId(checklist.codigo),
       codigoChecklist: checklist.codigo,
       descricaoChecklist: normalizarTextoMaiusculo(checklist.descricao),
@@ -501,6 +543,25 @@ export class ResponderPage implements OnInit {
     } catch (error: any) {
       console.error('Erro ao criar OS automaticamente para item não conforme:', error);
       await this.exibirToastAviso(error.error?.error || 'Não foi possível criar a OS. Verifique a conexão e tente novamente.');
+      return;
+    }
+
+    // A OS já existe; uma falha no envio da foto não deve desfazê-la.
+    let falhaFoto = false;
+    if (this.fotoNaoConformidade) {
+      try {
+        await this.photoStorage.enviar(solicitacao.id, 'antes', this.fotoNaoConformidade);
+      } catch (error: any) {
+        falhaFoto = true;
+        console.error('OS criada, mas a foto não foi enviada:', error);
+      }
+    }
+    if (falhaFoto) {
+      this.fecharModalSolicitacaoOs();
+      await this.exibirToastAviso(
+        `OS ${solicitacao.numero} registrada, mas a foto não foi enviada. Anexe-a pela tela Solicitações de OS.`
+      );
+      this.abrirProximaOsPendente();
       return;
     }
     this.fecharModalSolicitacaoOs();

@@ -9,7 +9,7 @@ import {
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { addOutline, addCircleOutline, closeOutline, createOutline, printOutline, saveOutline, searchOutline, trashOutline } from 'ionicons/icons';
-import { Checklist, ItemChecklist } from '../../models/checklist.model';
+import { CRITICIDADES, Checklist, ItemChecklist } from '../../models/checklist.model';
 import { ChecklistStorageService } from '../../services/checklist-storage.service';
 import { AuthService } from '../../services/auth.service';
 import { PdfService } from '../../services/pdf.service';
@@ -47,6 +47,7 @@ export class CadastrarPage implements OnInit {
   private readonly authService = inject(AuthService);
   private readonly setorService = inject(SetorService);
   setoresDisponiveis: string[] = [];
+  readonly criticidades = CRITICIDADES;
 
   get podeCriarChecklist(): boolean {
     return this.authService.temPermissao('CADASTRAR_CHECKLIST');
@@ -95,16 +96,14 @@ export class CadastrarPage implements OnInit {
     this.atualizarSetoresDisponiveis();
   }
 
-  /** Supervisores escolhem qualquer setor ativo; os demais só o próprio setor. */
+  /** Supervisores escolhem qualquer setor ativo; os demais, os setores em que atuam. */
   private atualizarSetoresDisponiveis(): void {
-    const setorAtual = this.novoChecklistForm?.get('setor')?.value || '';
-    const usuario = this.authService.getUsuarioLogado();
-    if (usuario?.accessLevel === 'SUPERVISOR') {
+    const setorAtual = normalizarTextoMaiusculo(this.novoChecklistForm?.get('setor')?.value);
+    if (this.authService.ehSupervisor()) {
       this.setoresDisponiveis = this.setorService.opcoesParaSelecao(setorAtual);
       return;
     }
-    const proprio = normalizarTextoMaiusculo(usuario?.setor);
-    this.setoresDisponiveis = [...new Set([proprio, normalizarTextoMaiusculo(setorAtual)].filter(Boolean))];
+    this.setoresDisponiveis = [...new Set([...this.authService.setoresDoUsuario(), setorAtual].filter(Boolean))];
   }
 
   /** Opções digitadas no item (separadas por vírgula), já em maiúsculas e sem repetição. */
@@ -174,6 +173,8 @@ export class CadastrarPage implements OnInit {
           : opcoesNaoConformesPadrao(item?.opcoes ?? ['Não Conforme'])
         ).map(opcao => normalizarTextoMaiusculo(opcao))
       ],
+      // Itens novos começam com criticidade média; itens antigos sem criticidade ficam sem prazo automático.
+      criticidade: [item ? item.criticidade || '' : 'MEDIA'],
       obrigatorio: [item?.obrigatorio ?? true]
     });
   }
@@ -249,6 +250,7 @@ export class CadastrarPage implements OnInit {
         tipoResposta: possuiResposta ? i.tipoResposta : undefined,
         opcoes,
         opcoesNaoConformes,
+        criticidade: possuiResposta && i.criticidade ? i.criticidade : undefined,
         obrigatorio: possuiResposta ? Boolean(i.obrigatorio) : false,
         observacaoTipo: possuiResposta ? 'Texto Livre' : undefined
       };

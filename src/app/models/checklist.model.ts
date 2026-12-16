@@ -1,5 +1,19 @@
 import { SectorType } from './user.model';
 
+/** Gravidade da não conformidade; define o prazo automático da OS (dias configurados por setor). */
+export type Criticidade = 'BAIXA' | 'MEDIA' | 'ALTA' | 'CRITICA';
+
+export const CRITICIDADES: { valor: Criticidade; rotulo: string }[] = [
+  { valor: 'BAIXA', rotulo: 'Baixa' },
+  { valor: 'MEDIA', rotulo: 'Média' },
+  { valor: 'ALTA', rotulo: 'Alta' },
+  { valor: 'CRITICA', rotulo: 'Crítica' }
+];
+
+export function rotuloCriticidade(valor?: Criticidade | null): string {
+  return CRITICIDADES.find(item => item.valor === valor)?.rotulo || 'Não definida';
+}
+
 export type TipoResposta = 'Selecao' | 'Radio' | 'Numero' | 'TextoLivre' | '' | null;
 
 export interface ItemChecklist {
@@ -12,6 +26,8 @@ export interface ItemChecklist {
    * Ausente em checklists antigos: vale "Não Conforme"/"NC".
    */
   opcoesNaoConformes?: string[];
+  /** Criticidade sugerida para a OS quando este item for não conforme. */
+  criticidade?: Criticidade | null;
   obrigatorio: boolean;
   observacaoTipo: string | null;
 }
@@ -69,9 +85,16 @@ export interface AcompanhamentoOs {
   descricao: string;
 }
 
+/** CHECKLIST = aberta por item não conforme; AVULSA = corretiva aberta direto na tela de OS. */
+export type OrigemOs = 'CHECKLIST' | 'AVULSA';
+
 export interface SolicitacaoOs {
   id: string;
   numero: string;
+  origem?: OrigemOs;
+  criticidade?: Criticidade | null;
+  /** Local ou equipamento (OS avulsa). */
+  local?: string;
   inspecaoId: string;
   codigoChecklist: string;
   descricaoChecklist: string;

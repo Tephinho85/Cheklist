@@ -8,6 +8,7 @@ export interface UsuarioCadastro {
   login: string;
   nome: string;
   setor: string;
+  setoresAdicionais: string[];
   perfil: 'TITULAR' | 'AUXILIAR';
   nivelAcesso: 'OPERADOR' | 'SUPERVISOR';
   podeAssinar: boolean;
@@ -33,17 +34,7 @@ export class UserAdminService {
     const rows = await firstValueFrom(
       this.http.get<any[]>(this.apiUrl, { headers: this.getHeaders() })
     );
-    return rows.map(row => ({
-      id: row.id,
-      login: row.login,
-      nome: row.name,
-      setor: row.area,
-      perfil: row.signature_profile,
-      nivelAcesso: row.access_level,
-      podeAssinar: row.can_sign,
-      permissoes: Array.isArray(row.screen_permissions) ? row.screen_permissions : [],
-      ativo: row.active
-    }));
+    return rows.map(row => this.fromApi(row));
   }
 
   async criar(usuario: DadosUsuarioCadastro): Promise<UsuarioCadastro> {
@@ -75,6 +66,7 @@ export class UserAdminService {
       login: usuario.login,
       name: usuario.nome,
       area: usuario.setor,
+      additional_areas: usuario.setoresAdicionais,
       signature_profile: usuario.perfil,
       access_level: usuario.nivelAcesso,
       can_sign: usuario.podeAssinar,
@@ -90,6 +82,7 @@ export class UserAdminService {
       login: row.login,
       nome: row.name,
       setor: row.area,
+      setoresAdicionais: Array.isArray(row.additional_areas) ? row.additional_areas : [],
       perfil: row.signature_profile,
       nivelAcesso: row.access_level,
       podeAssinar: row.can_sign,
