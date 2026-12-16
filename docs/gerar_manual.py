@@ -302,14 +302,14 @@ H2("3.1 O que você precisa")
 bullets([
     "O aplicativo instalado no celular ou no computador (veja 3.3 e 3.4), ou o link do aplicativo fornecido pela empresa, para usar pelo navegador.",
     "Um <b>usuário</b> e uma <b>senha</b> criados por um supervisor do sistema.",
-    "Estar conectado à <b>rede da empresa</b>. No celular, isso significa estar no <b>Wi-Fi da empresa</b>: pelos dados móveis (4G/5G) ou fora da empresa, o aplicativo abre, mas não consegue entrar nem carregar informações.",
+    "Conexão com a internet: Wi-Fi (da empresa, de casa ou outro) ou dados móveis (4G/5G). O aplicativo funciona dentro e fora da empresa.",
 ])
 H2("3.2 Formas de usar o aplicativo")
 T("O Checklist Digital tem as mesmas telas e os mesmos dados em qualquer forma de uso. Tudo o que é gravado em uma "
   "delas aparece nas outras, porque as informações ficam no servidor da empresa.")
 table(["Forma de uso", "Arquivo de instalação", "Requisitos"], [
-    ["<b>Celular ou tablet Android</b>", "Checklist-Digital-v01.04.12-2026.apk", "Android 7.0 ou mais recente e Wi-Fi da empresa."],
-    ["<b>Computador Windows</b>", "Checklist-Digital-Setup-1.4.12.exe", "Windows 10 ou 11 (64 bits) conectado à rede da empresa."],
+    ["<b>Celular ou tablet Android</b>", "Checklist-Digital-v01.04.12-2026.apk", "Android 7.0 ou mais recente e internet (Wi-Fi ou 4G/5G)."],
+    ["<b>Computador Windows</b>", "Checklist-Digital-Setup-1.4.12.exe", "Windows 10 ou 11 (64 bits) com internet."],
     ["<b>Navegador</b>", "Não precisa instalar.", "Link fornecido pela empresa (Chrome ou Edge recomendados)."],
 ], [45, 68, 57])
 T("Os arquivos de instalação são distribuídos pela TI ou pelo responsável pelo sistema (por e-mail, pasta "
@@ -690,7 +690,8 @@ box("Dica", "Para que uma ficha entre no cálculo de cumprimento, informe a <b>M
 H1("13. Problemas comuns")
 table(["O que aconteceu", "O que fazer"], [
     ["Não consigo entrar.", "Confira usuário e senha. Se a conta estiver inativa ou você esqueceu a senha, procure um supervisor ou a TI."],
-    ["“Erro de conexão com o servidor.” no celular ou no computador.", "Confirme que está no <b>Wi-Fi ou na rede da empresa</b> (não use dados móveis). Se continuar, avise a TI: o servidor do sistema pode estar desligado."],
+    ["“Erro de conexão com o servidor.” no celular ou no computador.", "Confira se o aparelho está com internet (abra qualquer site). Se estiver, aguarde 1 minuto e tente de novo (veja a linha abaixo). Se continuar, avise a TI."],
+    ["O primeiro acesso demora ou dá erro de conexão.", "Quando o sistema fica um tempo sem uso, o servidor “adormece” e leva até 1 minuto para voltar. Aguarde e tente entrar de novo; depois disso ele responde normalmente."],
     ["O celular não deixa instalar o .apk.", "Autorize a instalação de apps desta fonte (passo 3 de 3.3). Se o Play Protect bloquear, use <b>Mais detalhes › Instalar assim mesmo</b>."],
     ["“App não instalado” ao atualizar no celular.", "Desinstale a versão anterior e instale o novo .apk. As informações do servidor não se perdem, mas as fotos das OS salvas no celular, sim."],
     ["O Windows bloqueou o instalador.", "Na tela “O Windows protegeu o computador”, clique em <b>Mais informações › Executar assim mesmo</b>. Se o antivírus da empresa bloquear, procure a TI."],

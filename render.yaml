@@ -1,0 +1,47 @@
+# Publicação da API do Checklist Digital no Render (https://render.com).
+# No painel do Render: New > Blueprint > selecione este repositório e o branch.
+# Os valores marcados com "sync: false" são pedidos no painel (não ficam no Git).
+services:
+  - type: web
+    name: checklist-digital-api
+    runtime: node
+    region: virginia          # mesma região (EUA-Leste) do banco Supabase
+    plan: free                # "starter" (pago) mantém a API sempre ligada
+    rootDir: server
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: TRUST_PROXY
+        value: "1"
+      # Banco Supabase (mesma connection string do server/.env)
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_SSL
+        value: "true"
+      - key: DATABASE_SSL_CA
+        value: certs/prod-ca-2021.crt
+      - key: PG_POOL_MAX
+        value: "5"
+      # Assinatura dos logins; gerado automaticamente pelo Render
+      - key: JWT_SECRET
+        generateValue: true
+      # E-mail das OS (mesmos valores do server/.env)
+      - key: MAIL_HOST
+        sync: false
+      - key: MAIL_PORT
+        sync: false
+      - key: MAIL_SECURE
+        value: "false"
+      - key: MAIL_USER
+        sync: false
+      - key: MAIL_PASSWORD
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # O servidor de e-mail da empresa usa certificado vencido; aceita só no SMTP
+      - key: MAIL_TLS_REJECT_UNAUTHORIZED
+        value: "false"

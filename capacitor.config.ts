@@ -5,10 +5,9 @@ const config: CapacitorConfig = {
   appName: 'Checklist Digital',
   webDir: 'www',
   server: {
-    // A API da rede interna usa HTTP; o app precisa carregar em http e
-    // liberar tráfego sem TLS para conseguir chamá-la.
-    androidScheme: 'http',
-    cleartext: true
+    // A API é acessada por HTTPS (Render); o app carrega em https://localhost
+    // e não precisa liberar tráfego sem criptografia.
+    androidScheme: 'https'
   }
 };
 

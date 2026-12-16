@@ -8,7 +8,19 @@ import { pool, closePool } from './config.js';
 import { criarToken, hashPassword, verificarToken, verifyPassword } from './security.js';
 import { processarFilaNotificacoes, recuperarNotificacoesInterrompidas } from './notifications.js';
 
-const PORT = Number(process.env.API_PORT || 3000);
+// Render (e outras hospedagens) informam a porta em PORT; localmente vale API_PORT.
+const PORT = Number(process.env.PORT || process.env.API_PORT || 3000);
+
+// Origens que podem chamar a API pelo navegador/WebView. Sem CORS_ORIGINS, valem as
+// origens dos apps (APK Android, app Windows) e do ambiente de desenvolvimento.
+const ORIGENS_PADRAO = [
+  'https://localhost', 'http://localhost', 'capacitor://localhost', 'app://checklist',
+  'http://localhost:4200', 'http://localhost:8100'
+];
+const ORIGENS_PERMITIDAS = new Set(
+  (process.env.CORS_ORIGINS || ORIGENS_PADRAO.join(','))
+    .split(',').map(origem => origem.trim()).filter(Boolean)
+);
 const TODAS_PERMISSOES = [
   'RESPONDER_CHECKLIST', 'CADASTRAR_CHECKLIST', 'GERENCIAR_USUARIOS',
   'GESTORES_AREA', 'ORDENS_SERVICO', 'DASHBOARD_METAS',
@@ -20,10 +32,23 @@ const TODAS_PERMISSOES = [
 
 const app = express();
 app.set('etag', false);
+// Atrás do proxy HTTPS da hospedagem: usa o IP real do cliente nos limites de acesso.
+if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
 app.use(helmet());
-app.use(cors());
+app.use(cors({
+  // Requisições sem Origin (apps nativos, curl, health check) não passam por CORS.
+  origin: (origin, callback) => callback(null, !origin || ORIGENS_PERMITIDAS.has(origin))
+}));
 app.use(express.json({ limit: '1mb' }));
-app.use(rateLimit({ windowMs: 60_000, max: 120 }));
+app.use(rateLimit({ windowMs: 60_000, max: 120, standardHeaders: 'draft-7', legacyHeaders: false }));
+const limiteLogin = rateLimit({
+  windowMs: 15 * 60_000,
+  max: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Muitas tentativas de login. Aguarde 15 minutos e tente novamente.' }
+});
 app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
@@ -35,7 +60,7 @@ app.get('/api/health', async (req, res) => {
     res.json({ ok: rows[0]?.ok === 1, ts: new Date().toISOString() });
   } catch (err) {
     console.error('[health]', err.message);
-    res.status(503).json({ ok: false, error: err.message });
+    res.status(503).json({ ok: false, error: 'Banco de dados indisponível.' });
   }
 });
 
@@ -44,11 +69,12 @@ app.get('/api/ping-db', async (req, res) => {
     const { rows } = await pool.query('select now() as now');
     res.json({ now: rows[0].now });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('[ping-db]', err.message);
+    res.status(500).json({ error: 'Banco de dados indisponível.' });
   }
 });
 
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', limiteLogin, async (req, res) => {
   const { login, password } = req.body || {};
   if (typeof login !== 'string' || typeof password !== 'string' || !login.trim() || !password) {
     return res.status(400).json({ error: 'Informe usuário e senha.' });
