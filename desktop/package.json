@@ -1,0 +1,50 @@
+{
+  "name": "checklist-digital-desktop",
+  "productName": "Checklist Digital",
+  "version": "1.4.12",
+  "description": "Checklist Digital para Windows",
+  "author": "Checklist Digital",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "web": "cd .. && npx ng build --configuration mobile",
+    "copy-web": "node -e \"const fs=require('fs');fs.rmSync('app',{recursive:true,force:true});fs.cpSync('../www','app',{recursive:true})\"",
+    "start": "npm run copy-web && electron .",
+    "dist": "npm run web && npm run copy-web && electron-builder --win nsis --x64"
+  },
+  "build": {
+    "appId": "br.com.checklistdigital.desktop",
+    "productName": "Checklist Digital",
+    "copyright": "Checklist Digital",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "app/**/*",
+      "build/icon.ico"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico",
+      "artifactName": "Checklist-Digital-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Checklist Digital",
+      "uninstallDisplayName": "Checklist Digital",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "language": "1046"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}
