@@ -204,6 +204,8 @@ O menu mostra todas as telas para todos. Se você abrir uma tela para a qual nã
 > **Quem pode usar esta tela**
 >
 > Somente usuários com nível **Supervisor** e com a permissão de gerenciar usuários. Para os demais, a lista não é carregada.
+>
+> O supervisor vê e gerencia só os usuários cujos setores (o principal e todos os adicionais) estejam entre os **seus setores**, e só pode atribuir esses setores. Quem atua em algum setor que não é dele não aparece na lista. Só o **ADMIN** gerencia os usuários de todos os setores, e só ele altera a própria conta ADMIN.
 
 ### 6.1 Entender a lista
 
@@ -217,7 +219,7 @@ Cada linha mostra o nome, o login, o setor principal, o perfil de assinatura, o 
 
 1. Toque no botão **+** no canto superior direito.
 2. Preencha **Login** (o usuário que a pessoa vai digitar para entrar, por exemplo a matrícula) e **Nome**.
-3. Em **Setor**, escolha o setor principal da pessoa. A lista mostra os setores ativos da tela Setores (capítulo 7).
+3. Em **Setor**, escolha o setor principal da pessoa. A lista mostra os setores ativos da tela Setores (capítulo 7) em que você atua; para o ADMIN, todos.
 4. Se a pessoa também trabalha em outros setores, marque-os em **Outros setores em que atua (opcional)**. Ela passa a ver e registrar checklists, gestores e OS desses setores também.
 5. Escolha o **Perfil de assinatura**: *Titular* ou *Auxiliar*.
 6. Escolha o **Nível de acesso**: *Operador* ou *Supervisor* (administra usuários e setores). Nos dois casos a pessoa vê só os seus setores; para ela ver outro setor, inclua-o em **outros setores em que atua**.

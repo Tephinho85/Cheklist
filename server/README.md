@@ -152,6 +152,6 @@ Após a primeira migração, use o usuário criado em `BOOTSTRAP_ADMIN_LOGIN` pa
 - `/api/service-orders`
 - `/api/dashboard?period=AAAA-MM`
 
-Rotas de dados exigem token Bearer e permissão específica. Cada usuário (supervisores inclusive) recebe apenas dados do setor principal e dos setores adicionais; só o login `ADMIN` consulta todas as áreas. Fotos ficam na tabela `service_order_photos`.
+Rotas de dados exigem token Bearer e permissão específica. Cada usuário (supervisores inclusive) recebe apenas dados do setor principal e dos setores adicionais; só o login `ADMIN` consulta todas as áreas. Em `/api/users`, o supervisor só vê e altera usuários cujos setores estejam todos entre os seus, e só atribui esses setores; a conta `ADMIN` só é alterada pelo próprio ADMIN. Fotos ficam na tabela `service_order_photos`.
 
 O projeto não tinha PostgreSQL nem Docker disponíveis no ambiente de desenvolvimento. A API e as migrações podem ser verificadas aqui, mas a conexão real depende de um servidor PostgreSQL acessível e da configuração do arquivo `.env`.

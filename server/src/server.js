@@ -664,11 +664,30 @@ api.post('/inspections', permitir('RESPONDER_CHECKLIST'), async (req, res) => {
   }
 });
 
+// Supervisores (exceto o ADMIN) só veem e gerenciam usuários cujos setores, o principal e
+// todos os adicionais, estejam entre os setores do próprio supervisor. O ADMIN só o ADMIN altera.
+const SQL_USUARIO_NO_ESCOPO = (posicao) => `login <> 'ADMIN' AND NOT EXISTS (
+  SELECT 1 FROM unnest(array_prepend(area, additional_areas)) AS setor
+  WHERE BTRIM(setor) <> '' AND UPPER(BTRIM(setor)) <> ALL($${posicao}::text[]))`;
+
+function usuarioNoEscopo(req, alvo) {
+  if (req.user.veTodosSetores) return true;
+  if (alvo.login === 'ADMIN') return false;
+  return [alvo.area, ...(alvo.additional_areas || [])]
+    .filter(setor => String(setor || '').trim())
+    .every(setor => usuarioTemSetor(req.user, setor));
+}
+
+const ERRO_SETOR_USUARIO = 'Sem permissão para atribuir setores em que você não atua.';
+
 api.get('/users', permitir('GERENCIAR_USUARIOS', 'EDITAR_USUARIO', 'EXCLUIR_USUARIO'), exigirSupervisor, async (req, res) => {
+  const values = [];
+  const where = req.user.veTodosSetores ? '' : (values.push(req.user.areas), `WHERE ${SQL_USUARIO_NO_ESCOPO(1)}`);
   const { rows } = await pool.query(
     `SELECT id, login, name, area, additional_areas, signature_profile, access_level, can_sign,
             screen_permissions, active
-     FROM app_users ORDER BY name, login`
+     FROM app_users ${where} ORDER BY name, login`,
+    values
   );
   res.json(rows);
 });
@@ -694,6 +713,9 @@ api.post('/users', permitir('GERENCIAR_USUARIOS'), exigirSupervisor, async (req,
     body.additional_areas ?? body.setoresAdicionais, area
   );
   if (!setoresAdicionais) return res.status(400).json({ error: ERRO_SETOR });
+  if (!usuarioNoEscopo(req, { login, area, additional_areas: setoresAdicionais })) {
+    return res.status(403).json({ error: ERRO_SETOR_USUARIO });
+  }
 
   const passwordHash = await hashPassword(password);
   const { rows } = await pool.query(
@@ -737,11 +759,14 @@ api.put('/users/:id', permitir('EDITAR_USUARIO'), exigirSupervisor, async (req, 
   if (!setoresAdicionais) return res.status(400).json({ error: ERRO_SETOR });
 
   const targetResult = await pool.query(
-    'SELECT id, login, access_level, active FROM app_users WHERE id = $1',
+    'SELECT id, login, area, additional_areas, access_level, active FROM app_users WHERE id = $1',
     [req.params.id]
   );
   const target = targetResult.rows[0];
-  if (!target) return res.status(404).json({ error: 'Usuário não encontrado.' });
+  if (!target || !usuarioNoEscopo(req, target)) return res.status(404).json({ error: 'Usuário não encontrado.' });
+  if (target.login !== 'ADMIN' && !usuarioNoEscopo(req, { login, area, additional_areas: setoresAdicionais })) {
+    return res.status(403).json({ error: ERRO_SETOR_USUARIO });
+  }
   if (target.login === 'ADMIN') {
     login = 'ADMIN';
     accessLevel = 'SUPERVISOR';
@@ -787,11 +812,11 @@ api.delete('/users/:id', permitir('EXCLUIR_USUARIO'), exigirSupervisor, async (r
     return res.status(400).json({ error: 'Não é permitido excluir o próprio usuário.' });
   }
   const targetResult = await pool.query(
-    'SELECT id, login, access_level, active FROM app_users WHERE id = $1',
+    'SELECT id, login, area, additional_areas, access_level, active FROM app_users WHERE id = $1',
     [req.params.id]
   );
   const target = targetResult.rows[0];
-  if (!target) return res.status(404).json({ error: 'Usuário não encontrado.' });
+  if (!target || !usuarioNoEscopo(req, target)) return res.status(404).json({ error: 'Usuário não encontrado.' });
   if (target.login === 'ADMIN') {
     return res.status(409).json({ error: 'O usuário administrador principal não pode ser excluído.' });
   }

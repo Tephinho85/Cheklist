@@ -156,7 +156,7 @@ export class UtilizadoresPage implements OnInit {
       ativo: true,
       permissoes: []
     });
-    this.setoresDisponiveis = this.setorService.opcoesParaSelecao();
+    this.setoresDisponiveis = this.setoresPermitidos(this.setorService.opcoesParaSelecao());
     this.setoresAdicionaisDisponiveis = [...this.setoresDisponiveis];
     this.isModalOpen = true;
   }
@@ -177,12 +177,19 @@ export class UtilizadoresPage implements OnInit {
       ativo: user.ativo,
       permissoes: [...user.permissoes]
     });
-    this.setoresDisponiveis = this.setorService.opcoesParaSelecao(user.setor);
-    this.setoresAdicionaisDisponiveis = [...new Set([
+    this.setoresDisponiveis = this.setoresPermitidos(this.setorService.opcoesParaSelecao(user.setor));
+    this.setoresAdicionaisDisponiveis = this.setoresPermitidos([...new Set([
       ...this.setorService.opcoesParaSelecao(),
       ...user.setoresAdicionais
-    ])].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    ])].sort((a, b) => a.localeCompare(b, 'pt-BR')));
     this.isModalOpen = true;
+  }
+
+  /** O ADMIN atribui qualquer setor; os demais supervisores, só os setores em que atuam. */
+  private setoresPermitidos(setores: string[]): string[] {
+    if (this.authService.veTodosSetores()) return setores;
+    const meus = this.authService.setoresDoUsuario();
+    return setores.filter(setor => meus.includes(setor));
   }
 
   get opcoesSetoresAdicionais(): string[] {
