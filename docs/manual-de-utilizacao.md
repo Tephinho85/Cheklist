@@ -536,6 +536,8 @@ No topo, quatro contadores resumem as OS: **Dentro do prazo**, **Próximas** (do
 - **Criticidade**: Baixa, Média, Alta ou Crítica, quando definida;
 - **E-mail**: PENDENTE (na fila), ENVIADA (entregue ao servidor de e-mail) ou FALHOU.
 
+Por isso, uma OS concluída mostra a etiqueta **Concluída** duas vezes: a primeira é o **status** e a segunda, a **situação do prazo**. Não é erro.
+
 ### 12.2 Abrir uma OS avulsa
 
 Use para corretivas que não vieram de um checklist, como a quebra de um equipamento na oficina. É preciso ter a permissão de **Ordens de Serviço**.

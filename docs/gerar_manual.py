@@ -761,6 +761,8 @@ bullets([
     "<b>Criticidade</b>: Baixa, Média, Alta ou Crítica, quando definida;",
     "<b>E-mail</b>: PENDENTE (na fila), ENVIADA (entregue ao servidor de e-mail) ou FALHOU.",
 ])
+T("Por isso, uma OS concluída mostra a etiqueta <b>Concluída</b> duas vezes: a primeira é o <b>status</b> e a segunda, "
+  "a <b>situação do prazo</b>. Não é erro.")
 H2("12.2 Abrir uma OS avulsa")
 T("Use para corretivas que não vieram de um checklist, como a quebra de um equipamento na oficina. É preciso ter a "
   "permissão de <b>Ordens de Serviço</b>.")
