@@ -49,10 +49,21 @@
       </div>
 
       <!-- Botão de Entrar -->
-      <ion-button expand="block" type="submit" color="primary" [disabled]="loginForm.invalid" style="height: 48px; font-weight: bold;">
-        ENTRAR NO SISTEMA
-        <ion-icon slot="end" name="log-in-outline"></ion-icon>
+      <ion-button expand="block" type="submit" color="primary" [disabled]="loginForm.invalid || entrando()" style="height: 48px; font-weight: bold;">
+        @if (entrando()) {
+          <ion-spinner name="crescent" slot="start" aria-hidden="true"></ion-spinner>
+          ENTRANDO...
+        } @else {
+          ENTRAR NO SISTEMA
+          <ion-icon slot="end" name="log-in-outline"></ion-icon>
+        }
       </ion-button>
+
+      <p class="aviso-servidor" role="status" aria-live="polite">
+        @if (servidorDemorando()) {
+          Conectando ao servidor... O primeiro acesso depois de um tempo sem uso pode levar até 1 minuto. Não feche o aplicativo.
+        }
+      </p>
 
     </form>
 

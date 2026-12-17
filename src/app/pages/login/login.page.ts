@@ -1,10 +1,10 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 
 // Componentes Ionic Standalone
-import { IonContent, IonInput, IonIcon, IonButton, ToastController } from '@ionic/angular';
+import { IonContent, IonInput, IonIcon, IonButton, IonSpinner, ToastController } from '@ionic/angular';
 
 // Ícones
 import { addIcons } from 'ionicons';
@@ -15,6 +15,9 @@ import { UppercaseInputDirective } from '../../directives/uppercase-input.direct
 import { AuthService } from '../../services/auth.service';
 import { FilaOfflineService } from '../../services/fila-offline.service';
 import { aparelhoOnline } from '../../utils/offline';
+
+/** Depois desse tempo esperando o login, avisa que o servidor pode estar iniciando. */
+const AVISO_SERVIDOR_LENTO_MS = 5_000;
 
 @Component({
   selector: 'app-login',
@@ -29,14 +32,20 @@ import { aparelhoOnline } from '../../utils/offline';
     IonContent,
     IonInput,
     IonIcon,
-    IonButton
+    IonButton,
+    IonSpinner
   ]
 })
-export class LoginPage implements OnInit {
+export class LoginPage implements OnInit, OnDestroy {
   loginForm!: FormGroup;
   mostrarSenha = false;
   /** Nome do usuário da sessão guardada, quando é possível entrar sem internet. */
   nomeSessaoOffline = '';
+  /** Login em andamento: trava o botão e mostra o carregamento. */
+  readonly entrando = signal(false);
+  /** O login passou de alguns segundos: provavelmente a API está acordando no Render. */
+  readonly servidorDemorando = signal(false);
+  private temporizadorAviso?: ReturnType<typeof setTimeout>;
 
   constructor(
     private fb: FormBuilder,
@@ -53,7 +62,12 @@ export class LoginPage implements OnInit {
       email: ['', [Validators.required]], 
       senha: ['', [Validators.required, Validators.minLength(4)]]
     });
-    if (!aparelhoOnline()) this.oferecerSessaoOffline();
+    if (aparelhoOnline()) this.authService.aquecerServidor();
+    else this.oferecerSessaoOffline();
+  }
+
+  ngOnDestroy(): void {
+    clearTimeout(this.temporizadorAviso);
   }
 
   /** Sem conexão com o servidor: oferece continuar com o último usuário que entrou neste aparelho. */
@@ -91,12 +105,20 @@ export class LoginPage implements OnInit {
   }
 
   async fazerLogin() {
-    if (this.loginForm.valid) {
+    if (this.loginForm.valid && !this.entrando()) {
       const loginInput = this.loginForm.value.email;
       const senha = this.loginForm.value.senha;
 
-      // Adicionamos o 'await' porque o serviço agora faz um pedido real à API
-      const resultado = await this.authService.login(loginInput, senha);
+      this.entrando.set(true);
+      this.temporizadorAviso = setTimeout(() => this.servidorDemorando.set(true), AVISO_SERVIDOR_LENTO_MS);
+      let resultado: Awaited<ReturnType<AuthService['login']>>;
+      try {
+        resultado = await this.authService.login(loginInput, senha);
+      } finally {
+        clearTimeout(this.temporizadorAviso);
+        this.entrando.set(false);
+        this.servidorDemorando.set(false);
+      }
 
       if (resultado.success) {
         this.router.navigate(['/cadastrar']);

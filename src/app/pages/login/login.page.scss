@@ -35,3 +35,13 @@ ion-input {
   margin-top: 12px;
   white-space: normal;
 }
+
+/* Aviso de servidor iniciando (o Render gratuito leva até ~1 min para acordar) */
+.aviso-servidor {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 14px;
+  color: #64748b;
+
+  &:empty { display: none; }
+}

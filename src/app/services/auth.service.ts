@@ -1,8 +1,23 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, retry, throwError, timeout, timer } from 'rxjs';
 import { UserProfile, SectorType } from '../models/user.model';
 import { environment } from '../../environments/environment';
+import { aparelhoOnline } from '../utils/offline';
+
+/**
+ * No plano gratuito do Render a API dorme após ~15 min sem uso e leva até ~1 min para acordar.
+ * O login espera esse tempo todo e repete a tentativa enquanto o Render responde "acordando".
+ */
+const TEMPO_LIMITE_LOGIN_MS = 90_000;
+const INTERVALO_NOVA_TENTATIVA_MS = 3_000;
+const MAXIMO_NOVAS_TENTATIVAS = 10;
+
+/** Respostas que o Render dá enquanto a API ainda está iniciando (ou falha momentânea de rede). */
+function servidorAindaIniciando(error: any): boolean {
+  const status = error?.status;
+  return status === 502 || status === 503 || status === 504 || (status === 0 && aparelhoOnline());
+}
 
 @Injectable({
   providedIn: 'root'
@@ -13,13 +28,28 @@ export class AuthService {
 
   constructor(private http: HttpClient) {}
 
+  /**
+   * Acorda a API em segundo plano (ao abrir a tela de login), para que ela já esteja
+   * pronta quando o usuário terminar de digitar. A resposta e os erros são ignorados.
+   */
+  aquecerServidor(): void {
+    this.http.get(`${environment.apiBaseUrl}/health`).pipe(timeout(TEMPO_LIMITE_LOGIN_MS))
+      .subscribe({ error: () => undefined });
+  }
+
   async login(loginInput: string, senha: string): Promise<{ success: boolean; message: string; semConexao?: boolean }> {
     const upperLogin = loginInput.trim().toUpperCase();
 
     try {
       const payload = { login: upperLogin, password: senha }; 
       
-      const response = await firstValueFrom(this.http.post<any>(`${this.apiUrl}/login`, payload));
+      const response = await firstValueFrom(this.http.post<any>(`${this.apiUrl}/login`, payload).pipe(
+        retry({
+          count: MAXIMO_NOVAS_TENTATIVAS,
+          delay: error => servidorAindaIniciando(error) ? timer(INTERVALO_NOVA_TENTATIVA_MS) : throwError(() => error)
+        }),
+        timeout(TEMPO_LIMITE_LOGIN_MS)
+      ));
 
       if (response && response.token) {
         this.usuarioLogado = response.user;
@@ -34,7 +64,10 @@ export class AuthService {
     } catch (error: any) {
       console.error('Erro na API:', error);
       const semConexao = !error?.status || error.status === 0 || error.status >= 502;
-      return { success: false, message: error.error?.error || 'Erro de conexão com o servidor.', semConexao };
+      const message = error?.name === 'TimeoutError'
+        ? 'O servidor não respondeu a tempo. Verifique a internet e tente novamente.'
+        : error.error?.error || 'Erro de conexão com o servidor.';
+      return { success: false, message, semConexao };
     }
   }
 
