@@ -917,8 +917,11 @@ box("Dica", "Para que uma ficha entre no cálculo de cumprimento, informe a <b>M
 
 # ---------------------------------------------------------------- 17
 H1("17. Indicadores de manutenção")
-T("A tela <b>Indicadores de Manutenção</b> mostra como estão as OS e os equipamentos. É somente de consulta e exige a "
-  "permissão <b>Indicadores de manutenção (MTBF/MTTR)</b>.")
+T("A tela <b>Indicadores de Manutenção</b> é o painel de acompanhamento da manutenção. Ela reúne os números das OS e "
+  "dos equipamentos para responder a perguntas como: <i>as OS estão sendo concluídas no prazo?</i>, <i>qual equipamento "
+  "quebra mais e demora mais para consertar?</i> e <i>as preventivas estão em dia?</i>")
+T("É somente de consulta e exige a permissão <b>Indicadores de manutenção (MTBF/MTTR)</b>. Cada pessoa vê apenas os "
+  "números dos <b>seus setores</b>; só o <b>ADMIN</b> vê todos.")
 H2("17.1 Filtros")
 bullets([
     "Use as <b>setas</b> para escolher o mês final.",
@@ -929,7 +932,7 @@ H2("17.2 Os números principais")
 table(["Indicador", "O que mostra"], [
     ["Abertas", "OS abertas no período, separadas em corretivas e preventivas."],
     ["Concluídas", "OS concluídas no período e a porcentagem concluída dentro do prazo."],
-    ["Em aberto hoje", "OS ainda não concluídas e quantas estão atrasadas."],
+    ["Em aberto hoje", "Todas as OS ainda não concluídas, de qualquer data (não depende do período escolhido), e quantas estão atrasadas."],
     ["Preventivas no prazo", "Das preventivas que venceram no período, quantas foram feitas até o vencimento."],
     ["MTTR", "Tempo médio de reparo: da abertura à conclusão das OS corretivas concluídas no período. Quanto menor, melhor."],
     ["MTBF", "Tempo médio entre falhas: horas disponíveis ÷ número de falhas. Quanto maior, melhor."],
@@ -947,6 +950,24 @@ bullets([
     "<b>Por equipamento</b>: falhas, MTTR, MTBF e disponibilidade de cada equipamento, começando pelo de menor disponibilidade.",
     "<b>Por setor</b>: aparece quando o filtro inclui mais de um setor.",
 ])
+H2("17.4 Como interpretar")
+bullets([
+    "<b>Traço (—) no lugar do número</b>: não há dados para calcular. Aparece no MTTR e no MTBF quando nenhuma OS corretiva "
+    "ligada a equipamento foi aberta ou concluída no período; em <i>dentro do prazo</i> quando as OS concluídas não tinham prazo; "
+    "e em <i>Preventivas no prazo</i> quando nenhuma preventiva venceu no período.",
+    "<b>Abertas</b> com 0 e <b>Em aberto hoje</b> com um número maior não é erro: nenhuma OS foi aberta no período escolhido, "
+    "mas OS de meses anteriores continuam pendentes.",
+    "<b>Sem criticidade</b>: OS em aberto sem criticidade preenchida. Enquanto forem muitas, o painel de criticidade não ajuda a "
+    "priorizar; informe a criticidade em <b>Editar / acompanhar</b>.",
+    "<b>Gráfico de 6 meses</b>: se as barras de abertas ficam sempre acima das de concluídas, as OS pendentes estão se acumulando.",
+    "<b>Disponibilidade</b> baixa indica equipamento muito tempo bloqueado; <b>MTTR</b> alto, consertos demorados; <b>MTBF</b> "
+    "baixo, falhas frequentes. Use a lista <b>Por equipamento</b> para ver quais puxam esses números.",
+])
+box("Para o painel mostrar números úteis", [
+    "Escolha o <b>equipamento</b> ao abrir uma OS avulsa (a OS do pré-uso já sai ligada a ele).",
+    "Informe o <b>prazo</b> e a <b>criticidade</b> das OS.",
+    "Cadastre os <b>planos preventivos</b> dos equipamentos (capítulo 13).",
+], "ok")
 
 # ---------------------------------------------------------------- 18
 H1("18. Problemas comuns")

@@ -702,7 +702,9 @@ Use as **setas** ao lado do nome do mês ou o campo **Período** para escolher o
 
 ## 17. Indicadores de manutenção
 
-A tela **Indicadores de Manutenção** mostra como estão as OS e os equipamentos. É somente de consulta e exige a permissão **Indicadores de manutenção (MTBF/MTTR)**.
+A tela **Indicadores de Manutenção** é o painel de acompanhamento da manutenção. Ela reúne os números das OS e dos equipamentos para responder a perguntas como: *as OS estão sendo concluídas no prazo?*, *qual equipamento quebra mais e demora mais para consertar?* e *as preventivas estão em dia?*
+
+É somente de consulta e exige a permissão **Indicadores de manutenção (MTBF/MTTR)**. Cada pessoa vê apenas os números dos **seus setores**; só o **ADMIN** vê todos.
 
 ### 17.1 Filtros
 
@@ -716,7 +718,7 @@ A tela **Indicadores de Manutenção** mostra como estão as OS e os equipamento
 | --- | --- |
 | Abertas | OS abertas no período, separadas em corretivas e preventivas. |
 | Concluídas | OS concluídas no período e a porcentagem concluída dentro do prazo. |
-| Em aberto hoje | OS ainda não concluídas e quantas estão atrasadas. |
+| Em aberto hoje | Todas as OS ainda não concluídas, de qualquer data (não depende do período escolhido), e quantas estão atrasadas. |
 | Preventivas no prazo | Das preventivas que venceram no período, quantas foram feitas até o vencimento. |
 | MTTR | Tempo médio de reparo: da abertura à conclusão das OS corretivas concluídas no período. Quanto menor, melhor. |
 | MTBF | Tempo médio entre falhas: horas disponíveis ÷ número de falhas. Quanto maior, melhor. |
@@ -732,6 +734,22 @@ Para estes indicadores, **falha** é uma OS corretiva (de checklist ou avulsa) a
 - **Preventivas que pedem atenção**: planos vencidos ou na antecedência, com o vencimento e a OS.
 - **Por equipamento**: falhas, MTTR, MTBF e disponibilidade de cada equipamento, começando pelo de menor disponibilidade.
 - **Por setor**: aparece quando o filtro inclui mais de um setor.
+
+### 17.4 Como interpretar
+
+- **Traço (—) no lugar do número**: não há dados para calcular. Aparece no MTTR e no MTBF quando nenhuma OS corretiva ligada a equipamento foi aberta ou concluída no período; em *dentro do prazo* quando as OS concluídas não tinham prazo; e em *Preventivas no prazo* quando nenhuma preventiva venceu no período.
+- **Abertas** com 0 e **Em aberto hoje** com um número maior não é erro: nenhuma OS foi aberta no período escolhido, mas OS de meses anteriores continuam pendentes.
+- **Sem criticidade**: OS em aberto sem criticidade preenchida. Enquanto forem muitas, o painel de criticidade não ajuda a priorizar; informe a criticidade em **Editar / acompanhar**.
+- **Gráfico de 6 meses**: se as barras de abertas ficam sempre acima das de concluídas, as OS pendentes estão se acumulando.
+- **Disponibilidade** baixa indica equipamento muito tempo bloqueado; **MTTR** alto, consertos demorados; **MTBF** baixo, falhas frequentes. Use a lista **Por equipamento** para ver quais puxam esses números.
+
+> **Para o painel mostrar números úteis**
+>
+> Escolha o **equipamento** ao abrir uma OS avulsa (a OS do pré-uso já sai ligada a ele).
+>
+> Informe o **prazo** e a **criticidade** das OS.
+>
+> Cadastre os **planos preventivos** dos equipamentos (capítulo 13).
 
 ## 18. Problemas comuns
 
