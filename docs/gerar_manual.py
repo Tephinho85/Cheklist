@@ -705,10 +705,13 @@ steps([
     "Pesquise por código, nome do checklist, responsável ou data.",
     "Cada linha mostra data e hora, responsável, quantidade de respostas e, quando houver, o equipamento, a marca <b>✍️ Assinada</b> e a marca <b>📴 Feita sem internet</b> (com a data em que chegou ao servidor).",
     "Toque em <b>Imprimir</b> para gerar o PDF daquela inspeção, com as respostas, as observações, as OS abertas e a assinatura.",
-    "Toque em <b>Carregar</b> para trazer as respostas daquela inspeção para o formulário e consultá-las na tela.",
+    "Toque em <b>Carregar</b> para abrir aquela inspeção na tela, só para consulta. Se a ficha atual tiver respostas "
+    "ainda não gravadas, o aplicativo pergunta antes <i>“Carregar esta inspeção?”</i>, porque elas serão substituídas.",
 ])
-box("Cuidado ao usar “Carregar”", "Inspeções finalizadas não são alteradas pelo aplicativo. Use <b>Carregar</b> apenas para "
-    "consultar. Para registrar uma nova ronda, toque em <b>Limpar Ficha</b> e responda novamente com a situação atual.", "warn")
+box("Inspeção carregada é somente leitura", "Depois de <b>Carregar</b>, aparece a faixa <i>“📄 Consultando a inspeção de …”</i>: "
+    "os campos ficam bloqueados e, no lugar de <b>GRAVAR E FINALIZAR INSPEÇÃO</b>, aparece <b>NOVA INSPEÇÃO</b>. "
+    "Inspeções finalizadas não são alteradas pelo aplicativo. Para registrar uma nova ronda, toque em <b>NOVA INSPEÇÃO</b> "
+    "e responda com a situação atual. A assinatura da inspeção carregada aparece no PDF (botão <b>Imprimir</b> do histórico).")
 
 # ---------------------------------------------------------------- 11
 H1("11. Equipamentos e etiquetas com QR")

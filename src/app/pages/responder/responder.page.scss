@@ -111,3 +111,28 @@
   flex-wrap: wrap;
   gap: 10px;
 }
+
+.banner-consulta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 8px 4px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border-left: 4px solid var(--ion-color-primary);
+  background: var(--ion-color-light);
+  color: var(--ion-color-dark);
+  font-size: 0.9rem;
+}
+
+/* Na consulta os campos ficam desabilitados, mas as respostas precisam continuar legíveis. */
+.modo-consulta {
+  ion-select,
+  ion-input,
+  ion-textarea,
+  ion-radio,
+  ion-radio-group {
+    opacity: 1 !important;
+    --placeholder-opacity: 1;
+  }
+}

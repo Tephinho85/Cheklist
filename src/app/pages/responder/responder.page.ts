@@ -10,7 +10,7 @@ import {
   AlertController, ToastController 
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { cameraOutline, copyOutline, createOutline, trashOutline, saveOutline, chevronDownOutline, printOutline, timeOutline, searchOutline, closeOutline, qrCodeOutline } from 'ionicons/icons';
+import { cameraOutline, copyOutline, createOutline, trashOutline, saveOutline, chevronDownOutline, printOutline, timeOutline, searchOutline, closeOutline, qrCodeOutline, addOutline } from 'ionicons/icons';
 import { DadosRelatorioChecklist, PdfService, RespostaRelatorio } from '../../services/pdf.service';
 import { SetorService } from '../../services/setor.service';
 import { descreverFaixa, possuiLimites, respostaNaoConforme } from '../../utils/conformidade';
@@ -57,6 +57,8 @@ export class ResponderPage implements OnInit {
   termoPesquisa = '';
   termoPesquisaHistorico = '';
   historicoInspecoes: HistoricoInspecao[] = [];
+  /** Inspeção gravada trazida pelo "Carregar" do histórico: a ficha fica só para consulta. */
+  inspecaoConsultada: HistoricoInspecao | null = null;
   checklistsCollection: Checklist[] = [];
   gestores: GestorArea[] = [];
   itemOsSelecionado: ItemChecklist | null = null;
@@ -101,7 +103,7 @@ export class ResponderPage implements OnInit {
   urlPreviaFoto: string | null = null;
   
   constructor() {
-    addIcons({ cameraOutline, copyOutline, createOutline, trashOutline, saveOutline, chevronDownOutline, printOutline, timeOutline, searchOutline, closeOutline, qrCodeOutline });
+    addIcons({ cameraOutline, copyOutline, createOutline, trashOutline, saveOutline, chevronDownOutline, printOutline, timeOutline, searchOutline, closeOutline, qrCodeOutline, addOutline });
   }
 
   async ionViewWillEnter() {
@@ -335,6 +337,7 @@ export class ResponderPage implements OnInit {
   }
 
   construirFormularioExecucao() {
+    this.sairDaConsulta();
     const group: any = {};
     group.observacoesRonda = [''];
     group.ordensServico = [this.obterResumoOrdensServico(this.checklistSelecionado)];
@@ -513,7 +516,7 @@ export class ResponderPage implements OnInit {
   }
 
   async aoAlterarResposta(item: ItemChecklist, valorSelecionado: any): Promise<void> {
-    if (!this.checklistAtual || !this.checklistForm) return;
+    if (!this.checklistAtual || !this.checklistForm || this.inspecaoConsultada) return;
     const controle = this.checklistForm.get(
       this.obterChaveSanitizada('resposta', this.checklistAtual.codigo, item.item)
     );
@@ -545,6 +548,7 @@ export class ResponderPage implements OnInit {
   }
 
   async abrirSolicitacaoOs(item: ItemChecklist, respostaSelecionada?: unknown): Promise<void> {
+    if (this.inspecaoConsultada) return;
     const checklist = this.checklistAtual;
     if (!checklist || !respostaNaoConforme(
       item,
@@ -883,6 +887,10 @@ export class ResponderPage implements OnInit {
   async salvarChecklist() {
     const currentChecklist = this.checklistAtual;
     if (!currentChecklist) return;
+    if (this.inspecaoConsultada) {
+      await this.exibirToastAviso('Esta inspeção já foi gravada e está aberta só para consulta. Toque em NOVA INSPEÇÃO para responder de novo.');
+      return;
+    }
     if (currentChecklist.tipo === 'PRE_USO' && !this.equipamentoSelecionado) {
       await this.exibirToastAviso('Checklist de pré-uso: escolha o equipamento ou leia o QR da etiqueta antes de gravar.');
       return;
@@ -1158,7 +1166,51 @@ export class ResponderPage implements OnInit {
     });
   }
 
+  /** "Carregar" do histórico: confirma antes de substituir uma ficha que já tem respostas. */
+  async carregarInspecaoDoHistorico(inspecao: HistoricoInspecao): Promise<void> {
+    if (!this.inspecaoConsultada && this.fichaTemDados()) {
+      const alert = await this.alertController.create({
+        header: 'Carregar esta inspeção?',
+        message: 'As respostas, observações e a assinatura ainda não gravadas da ficha atual serão substituídas.',
+        buttons: [
+          { text: 'Cancelar', role: 'cancel' },
+          { text: 'Carregar', role: 'confirm' }
+        ]
+      });
+      await alert.present();
+      const { role } = await alert.onDidDismiss();
+      if (role !== 'confirm') return;
+    }
+    this.restaurarInspecaoDoHistorico(inspecao);
+    this.changeDetector.markForCheck();
+  }
+
+  /** Sai do modo consulta: a próxima gravação vira uma inspeção nova, com outro identificador. */
+  private sairDaConsulta(): void {
+    const consultada = this.inspecaoConsultada;
+    if (!consultada) return;
+    this.inspecaoConsultada = null;
+    if (!consultada.id) return;
+    if (this.inspecoesEmAndamento.get(consultada.codigoChecklist) === consultada.id) {
+      this.inspecoesEmAndamento.delete(consultada.codigoChecklist);
+    }
+    this.inspecoesSemResumoOs.delete(consultada.id);
+    for (const chave of [...this.ordensCriadasPorItem.keys()]) {
+      if (chave.startsWith(`${consultada.id}:`)) this.ordensCriadasPorItem.delete(chave);
+    }
+  }
+
+  /** Botão NOVA INSPEÇÃO do modo consulta: ficha em branco do mesmo checklist. */
+  novaInspecao(): void {
+    this.equipamentoSelecionadoId = null;
+    this.construirFormularioExecucao();
+    this.limparRespostas();
+    this.changeDetector.markForCheck();
+  }
+
   restaurarInspecaoDoHistorico(inspecao: HistoricoInspecao) {
+    this.sairDaConsulta();
+    this.limparAssinatura();
     this.checklistSelecionado = inspecao.codigoChecklist;
     this.equipamentoSelecionadoId = inspecao.equipamentoId || null;
     if (inspecao.id) {
@@ -1194,7 +1246,9 @@ export class ResponderPage implements OnInit {
       }
     });
 
+    this.inspecaoConsultada = inspecao;
+    this.checklistForm.disable({ emitEvent: false });
     this.fecharModalHistorico();
-    void this.exibirToastSucesso(`Inspeção do checklist [${inspecao.codigoChecklist}] carregada no formulário!`);
+    void this.exibirToastSucesso(`Inspeção do checklist [${inspecao.codigoChecklist}] carregada para consulta.`);
   }
 }

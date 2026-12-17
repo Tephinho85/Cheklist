@@ -474,11 +474,11 @@ O botão **Limpar Ficha**, no cabeçalho, apaga todas as respostas, observaçõe
 2. Pesquise por código, nome do checklist, responsável ou data.
 3. Cada linha mostra data e hora, responsável, quantidade de respostas e, quando houver, o equipamento, a marca **✍️ Assinada** e a marca **📴 Feita sem internet** (com a data em que chegou ao servidor).
 4. Toque em **Imprimir** para gerar o PDF daquela inspeção, com as respostas, as observações, as OS abertas e a assinatura.
-5. Toque em **Carregar** para trazer as respostas daquela inspeção para o formulário e consultá-las na tela.
+5. Toque em **Carregar** para abrir aquela inspeção na tela, só para consulta. Se a ficha atual tiver respostas ainda não gravadas, o aplicativo pergunta antes *“Carregar esta inspeção?”*, porque elas serão substituídas.
 
-> **⚠️ Cuidado ao usar “Carregar”**
+> **Inspeção carregada é somente leitura**
 >
-> Inspeções finalizadas não são alteradas pelo aplicativo. Use **Carregar** apenas para consultar. Para registrar uma nova ronda, toque em **Limpar Ficha** e responda novamente com a situação atual.
+> Depois de **Carregar**, aparece a faixa *“📄 Consultando a inspeção de …”*: os campos ficam bloqueados e, no lugar de **GRAVAR E FINALIZAR INSPEÇÃO**, aparece **NOVA INSPEÇÃO**. Inspeções finalizadas não são alteradas pelo aplicativo. Para registrar uma nova ronda, toque em **NOVA INSPEÇÃO** e responda com a situação atual. A assinatura da inspeção carregada aparece no PDF (botão **Imprimir** do histórico).
 
 ## 11. Equipamentos e etiquetas com QR
 

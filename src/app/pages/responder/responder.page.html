@@ -90,6 +90,7 @@
             interface="popover"
             placeholder="Escolha ou leia o QR da etiqueta"
             [value]="equipamentoSelecionadoId"
+            [disabled]="!!inspecaoConsultada"
             (ionChange)="selecionarEquipamento($event)">
             @for (equipamento of equipamentosDoChecklist; track equipamento) {
               <ion-select-option [value]="equipamento.id">
@@ -117,13 +118,23 @@
             <h1>{{ checklistAtual.descricao }}</h1>
             <p>Código: {{ checklistAtual.codigo }} | Revisão: {{ checklistAtual.revisao }}</p>
           </div>
-          <ion-button type="button" fill="outline" color="danger" size="small" (click)="confirmarLimparFicha()">
-            Limpar Ficha
-          </ion-button>
+          @if (!inspecaoConsultada) {
+            <ion-button type="button" fill="outline" color="danger" size="small" (click)="confirmarLimparFicha()">
+              Limpar Ficha
+            </ion-button>
+          }
+        </div>
+      }
+      @if (inspecaoConsultada) {
+        <div class="banner-consulta" role="status">
+          <strong>📄 Consultando a inspeção de {{ inspecaoConsultada.dataExecucao | date:'dd/MM/yyyy HH:mm' }}
+            @if (inspecaoConsultada.responsavel) { · {{ inspecaoConsultada.responsavel }} }</strong>
+          <span>Somente leitura: ela já foi gravada e não pode ser alterada.
+            @if (inspecaoConsultada.possuiAssinatura) { Foi assinada (a assinatura sai no PDF do histórico). }</span>
         </div>
       }
       @if (checklistAtual) {
-        <div class="questions-list">
+        <div class="questions-list" [class.modo-consulta]="!!inspecaoConsultada">
           @for (item of checklistAtual.itens; track item) {
             <div>
               <!-- Cabeçalho de Secção -->
@@ -206,7 +217,7 @@
                       OS {{ numeroOs }} gerada para este item.
                     </ion-note>
                   }
-                  @if (isRespostaNaoConforme(item.item) && !osCriadaParaItem(item.item)) {
+                  @if (!inspecaoConsultada && isRespostaNaoConforme(item.item) && !osCriadaParaItem(item.item)) {
                     <ion-button
                       fill="outline"
                       color="danger"
@@ -258,19 +269,32 @@
                 <span class="opcional">(opcional)</span>
               }
             </p>
-            <app-assinatura
-              [nome]="(authService.getUsuarioLogado()?.nome || '') | uppercase"
-              [obrigatoria]="!!checklistAtual.exigeAssinatura"
-            (alterada)="aoAssinar($event)"></app-assinatura>
+            @if (inspecaoConsultada) {
+              <ion-note color="medium">
+                {{ inspecaoConsultada.possuiAssinatura ? '✍️ Inspeção assinada. Veja a assinatura no PDF (Histórico > Imprimir).' : 'Inspeção gravada sem assinatura.' }}
+              </ion-note>
+            } @else {
+              <app-assinatura
+                [nome]="(authService.getUsuarioLogado()?.nome || '') | uppercase"
+                [obrigatoria]="!!checklistAtual.exigeAssinatura"
+              (alterada)="aoAssinar($event)"></app-assinatura>
+            }
           </div>
         </div>
       }
     </ion-content>
     <ion-footer class="ion-no-border footer-action">
-      <ion-button expand="block" type="submit" color="primary" class="btn-save-finish">
-        <ion-icon slot="start" name="save-outline"></ion-icon>
-        GRAVAR E FINALIZAR INSPEÇÃO
-      </ion-button>
+      @if (inspecaoConsultada) {
+        <ion-button expand="block" type="button" color="medium" class="btn-save-finish" (click)="novaInspecao()">
+          <ion-icon slot="start" name="add-outline"></ion-icon>
+          NOVA INSPEÇÃO
+        </ion-button>
+      } @else {
+        <ion-button expand="block" type="submit" color="primary" class="btn-save-finish">
+          <ion-icon slot="start" name="save-outline"></ion-icon>
+          GRAVAR E FINALIZAR INSPEÇÃO
+        </ion-button>
+      }
     </ion-footer>
   </form>
 }
@@ -382,7 +406,7 @@
                   <ion-icon slot="start" name="print-outline"></ion-icon>
                   Imprimir
                 </ion-button>
-                <ion-button fill="outline" size="small" color="medium" (click)="restaurarInspecaoDoHistorico(item)">
+                <ion-button fill="outline" size="small" color="medium" (click)="carregarInspecaoDoHistorico(item)">
                   Carregar
                 </ion-button>
               </ion-buttons>
