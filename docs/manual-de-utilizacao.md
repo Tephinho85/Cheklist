@@ -678,7 +678,7 @@ A inspeção enviada depois guarda a data e a hora em que foi feita, e não a do
 
 ## 16. Dashboard de checklists
 
-O Dashboard mostra se as inspeções estão sendo feitas na quantidade prevista. Ele é somente de consulta. Operadores veem os números dos seus setores; supervisores veem todos.
+O Dashboard mostra se as inspeções estão sendo feitas na quantidade prevista. Ele é somente de consulta. Operadores e supervisores veem os números dos seus setores (o principal e os adicionais); somente o ADMIN vê todos os setores.
 
 ### 16.1 Escolher o mês
 

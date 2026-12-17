@@ -899,7 +899,8 @@ box("Não perca o que está no aparelho", "Até serem enviadas, as pendências e
 # ---------------------------------------------------------------- 16
 H1("16. Dashboard de checklists")
 T("O Dashboard mostra se as inspeções estão sendo feitas na quantidade prevista. Ele é somente de consulta. "
-  "Operadores veem os números dos seus setores; supervisores veem todos.")
+  "Operadores e supervisores veem os números dos seus setores (o principal e os adicionais); "
+  "somente o ADMIN vê todos os setores.")
 H2("16.1 Escolher o mês")
 T("Use as <b>setas</b> ao lado do nome do mês ou o campo <b>Período</b> para escolher outro mês.")
 H2("16.2 Os quatro números principais")
