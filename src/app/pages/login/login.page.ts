@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -37,6 +37,12 @@ const AVISO_SERVIDOR_LENTO_MS = 5_000;
   ]
 })
 export class LoginPage implements OnInit, OnDestroy {
+  private fb = inject(FormBuilder);
+  private router = inject(Router);
+  private toastController = inject(ToastController);
+  private authService = inject(AuthService);
+  private fila = inject(FilaOfflineService);
+
   loginForm!: FormGroup;
   mostrarSenha = false;
   /** Nome do usuário da sessão guardada, quando é possível entrar sem internet. */
@@ -47,13 +53,7 @@ export class LoginPage implements OnInit, OnDestroy {
   readonly servidorDemorando = signal(false);
   private temporizadorAviso?: ReturnType<typeof setTimeout>;
 
-  constructor(
-    private fb: FormBuilder,
-    private router: Router,
-    private toastController: ToastController,
-    private authService: AuthService,
-    private fila: FilaOfflineService
-  ) {
+  constructor() {
     addIcons({ shieldCheckmarkOutline, personOutline, lockClosedOutline, logInOutline, eyeOutline, eyeOffOutline });
   }
 

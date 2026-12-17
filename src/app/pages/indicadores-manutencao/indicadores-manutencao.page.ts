@@ -1,5 +1,4 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import {
   IonBadge, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonMenuButton,
   IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonTitle, IonToolbar
@@ -26,8 +25,21 @@ interface MesGrafico {
   styleUrls: ['./indicadores-manutencao.page.scss'],
   standalone: true,
   imports: [
-    CommonModule, IonBadge, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel,
-    IonMenuButton, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonTitle, IonToolbar
+    IonBadge,
+    IonButton,
+    IonButtons,
+    IonContent,
+    IonHeader,
+    IonIcon,
+    IonItem,
+    IonLabel,
+    IonMenuButton,
+    IonSegment,
+    IonSegmentButton,
+    IonSelect,
+    IonSelectOption,
+    IonTitle,
+    IonToolbar
   ]
 })
 export class IndicadoresManutencaoPage implements OnInit {

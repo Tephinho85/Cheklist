@@ -5,10 +5,12 @@
     </ion-buttons>
     <ion-title>Solicitações de OS</ion-title>
     <ion-buttons slot="end">
-      <ion-button *ngIf="podeAbrirOs" (click)="abrirNovaOs()" aria-label="Abrir nova OS avulsa">
-        <ion-icon slot="start" name="add-outline"></ion-icon>
-        Nova OS
-      </ion-button>
+      @if (podeAbrirOs) {
+        <ion-button (click)="abrirNovaOs()" aria-label="Abrir nova OS avulsa">
+          <ion-icon slot="start" name="add-outline"></ion-icon>
+          Nova OS
+        </ion-button>
+      }
     </ion-buttons>
   </ion-toolbar>
 </ion-header>
@@ -21,69 +23,78 @@
     <div><strong>{{ quantidade('CONCLUIDA') }}</strong><span>Concluídas</span></div>
   </section>
 
-  <ion-list *ngIf="solicitacoes.length; else listaVazia">
-    <ion-item
-      *ngFor="let solicitacao of solicitacoes"
-      lines="full">
-      <ion-label>
-        <h2>{{ tituloOs(solicitacao) }}</h2>
-        <p *ngIf="!semChecklist(solicitacao)">{{ solicitacao.descricaoChecklist }} · {{ solicitacao.area }}</p>
-        <p *ngIf="semChecklist(solicitacao)">{{ solicitacao.area }}</p>
-        <p *ngIf="!semChecklist(solicitacao)">{{ solicitacao.pergunta }}</p>
-        <p><strong>Irregularidade:</strong> {{ solicitacao.irregularidade }}</p>
-        <p><strong>Correção:</strong> {{ solicitacao.correcaoSolicitada }}</p>
-        <p>Gestor: {{ solicitacao.gestorNome }} · {{ solicitacao.gestorEmail }} · {{ solicitacao.gestorWhatsapp }}</p>
-        <p>Solicitante: {{ solicitacao.solicitante }} · Abertura: {{ solicitacao.abertaEm | date:'dd/MM/yyyy HH:mm' }}</p>
-        <p>Prazo: {{ solicitacao.prazoCorrecao ? formatarPrazo(solicitacao.prazoCorrecao) : 'Aguardando informação do gestor' }}</p>
-        <div class="os-badges">
-          <ion-badge [color]="solicitacao.status === 'CONCLUIDA' ? 'tertiary' : solicitacao.status === 'EM_ANDAMENTO' ? 'primary' : 'medium'">
-            {{ rotuloStatus(solicitacao.status) }}
-          </ion-badge>
-          <ion-badge [color]="corPrazo(categoriaPrazo(solicitacao))">{{ rotuloPrazo(categoriaPrazo(solicitacao)) }}</ion-badge>
-          <ion-badge *ngIf="solicitacao.criticidade" [color]="corCriticidade(solicitacao.criticidade)">
-            Criticidade {{ rotuloCriticidade(solicitacao.criticidade) }}
-          </ion-badge>
-          <ion-badge [color]="solicitacao.notificacaoStatus === 'ENVIADA' ? 'success' : solicitacao.notificacaoStatus === 'FALHOU' ? 'danger' : 'warning'">
-            E-mail {{ solicitacao.notificacaoStatus }}
-          </ion-badge>
-        </div>
-
-        <!-- Ações abaixo do conteúdo: quebram linha em telas estreitas (celular). -->
-        <div class="os-actions no-print">
-          <ion-button fill="outline" size="small" (click)="abrirDetalhes(solicitacao)">
-            <ion-icon slot="start" name="create-outline"></ion-icon>
-            {{ podeEditarOs ? 'Editar / acompanhar' : 'Acompanhar' }}
-          </ion-button>
-
-          <ion-button color="medium" fill="outline" size="small" (click)="imprimirOS(solicitacao)">
-            <ion-icon slot="start" name="print-outline"></ion-icon>
-            Imprimir OS
-          </ion-button>
-
-          <ion-button
-            *ngIf="solicitacao.notificacaoStatus !== 'ENVIADA'"
-            fill="clear"
-            size="small"
-            aria-label="Tentar enviar notificação novamente"
-            title="Reenviar e-mail"
-            (click)="reenviarNotificacao(solicitacao)">
-            <ion-icon slot="icon-only" name="send-outline"></ion-icon>
-          </ion-button>
-
-          <ion-button *ngIf="podeExcluirOs" color="danger" fill="clear" size="small"
-            [attr.aria-label]="'Excluir OS ' + solicitacao.numero" title="Excluir OS" (click)="excluirOs(solicitacao)">
-            <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
-          </ion-button>
-        </div>
-      </ion-label>
-    </ion-item>
-  </ion-list>
-
-  <ng-template #listaVazia>
+  @if (solicitacoes.length) {
+    <ion-list>
+      @for (solicitacao of solicitacoes; track solicitacao) {
+        <ion-item
+          lines="full">
+          <ion-label>
+            <h2>{{ tituloOs(solicitacao) }}</h2>
+            @if (!semChecklist(solicitacao)) {
+              <p>{{ solicitacao.descricaoChecklist }} · {{ solicitacao.area }}</p>
+            }
+            @if (semChecklist(solicitacao)) {
+              <p>{{ solicitacao.area }}</p>
+            }
+            @if (!semChecklist(solicitacao)) {
+              <p>{{ solicitacao.pergunta }}</p>
+            }
+            <p><strong>Irregularidade:</strong> {{ solicitacao.irregularidade }}</p>
+            <p><strong>Correção:</strong> {{ solicitacao.correcaoSolicitada }}</p>
+            <p>Gestor: {{ solicitacao.gestorNome }} · {{ solicitacao.gestorEmail }} · {{ solicitacao.gestorWhatsapp }}</p>
+            <p>Solicitante: {{ solicitacao.solicitante }} · Abertura: {{ solicitacao.abertaEm | date:'dd/MM/yyyy HH:mm' }}</p>
+            <p>Prazo: {{ solicitacao.prazoCorrecao ? formatarPrazo(solicitacao.prazoCorrecao) : 'Aguardando informação do gestor' }}</p>
+            <div class="os-badges">
+              <ion-badge [color]="solicitacao.status === 'CONCLUIDA' ? 'tertiary' : solicitacao.status === 'EM_ANDAMENTO' ? 'primary' : 'medium'">
+                {{ rotuloStatus(solicitacao.status) }}
+              </ion-badge>
+              <ion-badge [color]="corPrazo(categoriaPrazo(solicitacao))">{{ rotuloPrazo(categoriaPrazo(solicitacao)) }}</ion-badge>
+              @if (solicitacao.criticidade) {
+                <ion-badge [color]="corCriticidade(solicitacao.criticidade)">
+                  Criticidade {{ rotuloCriticidade(solicitacao.criticidade) }}
+                </ion-badge>
+              }
+              <ion-badge [color]="solicitacao.notificacaoStatus === 'ENVIADA' ? 'success' : solicitacao.notificacaoStatus === 'FALHOU' ? 'danger' : 'warning'">
+                E-mail {{ solicitacao.notificacaoStatus }}
+              </ion-badge>
+            </div>
+            <!-- Ações abaixo do conteúdo: quebram linha em telas estreitas (celular). -->
+            <div class="os-actions no-print">
+              <ion-button fill="outline" size="small" (click)="abrirDetalhes(solicitacao)">
+                <ion-icon slot="start" name="create-outline"></ion-icon>
+                {{ podeEditarOs ? 'Editar / acompanhar' : 'Acompanhar' }}
+              </ion-button>
+              <ion-button color="medium" fill="outline" size="small" (click)="imprimirOS(solicitacao)">
+                <ion-icon slot="start" name="print-outline"></ion-icon>
+                Imprimir OS
+              </ion-button>
+              @if (solicitacao.notificacaoStatus !== 'ENVIADA') {
+                <ion-button
+                  fill="clear"
+                  size="small"
+                  aria-label="Tentar enviar notificação novamente"
+                  title="Reenviar e-mail"
+                  (click)="reenviarNotificacao(solicitacao)">
+                  <ion-icon slot="icon-only" name="send-outline"></ion-icon>
+                </ion-button>
+              }
+              @if (podeExcluirOs) {
+                <ion-button color="danger" fill="clear" size="small"
+                  [attr.aria-label]="'Excluir OS ' + solicitacao.numero" title="Excluir OS" (click)="excluirOs(solicitacao)">
+                  <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+                </ion-button>
+              }
+            </div>
+          </ion-label>
+        </ion-item>
+      }
+    </ion-list>
+  } @else {
     <ion-item lines="none">
       <ion-label class="ion-text-center">{{ erroCarregamento || 'Nenhuma solicitação de OS registrada.' }}</ion-label>
     </ion-item>
-  </ng-template>
+  }
+
 
   <ion-modal class="no-print" [isOpen]="detalhesAbertos" (didDismiss)="fecharDetalhes()">
     <ng-template>
@@ -93,90 +104,128 @@
           <ion-buttons slot="end"><ion-button (click)="fecharDetalhes()">Fechar</ion-button></ion-buttons>
         </ion-toolbar>
       </ion-header>
-      <ion-content class="ion-padding" *ngIf="solicitacaoAtual as os">
-        <h2 *ngIf="!semChecklist(os)">{{ os.descricaoChecklist }} · item {{ os.item }}</h2>
-        <p *ngIf="!semChecklist(os)">{{ os.pergunta }}</p>
-        <h2 *ngIf="os.origem === 'AVULSA'">OS avulsa · {{ os.local }}</h2>
-        <h2 *ngIf="os.origem === 'PREVENTIVA'">OS preventiva · {{ os.local }}</h2>
-        <p><strong>Setor:</strong> {{ os.area }} · <strong>Criticidade:</strong> {{ rotuloCriticidade(os.criticidade) }}</p>
-        <p><strong>Irregularidade:</strong> {{ os.irregularidade }}</p>
-        <p><strong>Solicitante:</strong> {{ os.solicitante }} · <strong>Gestor:</strong> {{ os.gestorNome }}</p>
-        <p><strong>Aberta em:</strong> {{ os.abertaEm | date:'dd/MM/yyyy HH:mm' }}</p>
-
-        <form *ngIf="podeEditarOs" [formGroup]="acompanhamentoForm" (ngSubmit)="salvarAcompanhamento()">
-          <ion-item>
-            <ion-label position="stacked">Prazo informado pelo gestor</ion-label>
-            <ion-input type="date" formControlName="prazoCorrecao"></ion-input>
-          </ion-item>
-          <p *ngIf="os.informadoPor"><small>Informado por {{ os.informadoPor }}</small></p>
-          <ion-item>
-            <ion-label>Criticidade</ion-label>
-            <ion-select formControlName="criticidade" interface="popover">
-              <ion-select-option value="">Não definida</ion-select-option>
-              <ion-select-option *ngFor="let nivel of criticidades" [value]="nivel.valor">{{ nivel.rotulo }}</ion-select-option>
-            </ion-select>
-          </ion-item>
-          <ion-item>
-            <ion-label>Status</ion-label>
-            <ion-select formControlName="status" interface="popover">
-              <ion-select-option value="PENDENTE">Pendente</ion-select-option>
-              <ion-select-option value="EM_ANDAMENTO">Em andamento</ion-select-option>
-              <ion-select-option value="CONCLUIDA">Concluída</ion-select-option>
-            </ion-select>
-          </ion-item>
-          <p *ngIf="os.dataConclusao"><small>Concluída em {{ os.dataConclusao | date:'dd/MM/yyyy HH:mm' }}</small></p>
-          <ion-item>
-            <ion-label position="stacked">Observação de acompanhamento</ion-label>
-            <ion-textarea appUppercase formControlName="observacao" rows="3" placeholder="Registre uma atualização"></ion-textarea>
-          </ion-item>
-          <ion-button expand="block" type="submit">Salvar atualização</ion-button>
-        </form>
-
-        <div *ngIf="!podeEditarOs">
-          <p><strong>Status:</strong> {{ rotuloStatus(os.status) }}</p>
-          <p><strong>Prazo:</strong> {{ os.prazoCorrecao ? formatarPrazo(os.prazoCorrecao) : 'Aguardando informação do gestor' }}</p>
-          <p *ngIf="os.observacoes"><strong>Observações:</strong><br>{{ os.observacoes }}</p>
-        </div>
-
-        <section class="photos-section">
-          <h3>Registro fotográfico</h3>
-          <div class="photo-grid">
+      @if (solicitacaoAtual; as os) {
+        <ion-content class="ion-padding">
+          @if (!semChecklist(os)) {
+            <h2>{{ os.descricaoChecklist }} · item {{ os.item }}</h2>
+          }
+          @if (!semChecklist(os)) {
+            <p>{{ os.pergunta }}</p>
+          }
+          @if (os.origem === 'AVULSA') {
+            <h2>OS avulsa · {{ os.local }}</h2>
+          }
+          @if (os.origem === 'PREVENTIVA') {
+            <h2>OS preventiva · {{ os.local }}</h2>
+          }
+          <p><strong>Setor:</strong> {{ os.area }} · <strong>Criticidade:</strong> {{ rotuloCriticidade(os.criticidade) }}</p>
+          <p><strong>Irregularidade:</strong> {{ os.irregularidade }}</p>
+          <p><strong>Solicitante:</strong> {{ os.solicitante }} · <strong>Gestor:</strong> {{ os.gestorNome }}</p>
+          <p><strong>Aberta em:</strong> {{ os.abertaEm | date:'dd/MM/yyyy HH:mm' }}</p>
+          @if (podeEditarOs) {
+            <form [formGroup]="acompanhamentoForm" (ngSubmit)="salvarAcompanhamento()">
+              <ion-item>
+                <ion-label position="stacked">Prazo informado pelo gestor</ion-label>
+                <ion-input type="date" formControlName="prazoCorrecao"></ion-input>
+              </ion-item>
+              @if (os.informadoPor) {
+                <p><small>Informado por {{ os.informadoPor }}</small></p>
+              }
+              <ion-item>
+                <ion-label>Criticidade</ion-label>
+                <ion-select formControlName="criticidade" interface="popover">
+                  <ion-select-option value="">Não definida</ion-select-option>
+                  @for (nivel of criticidades; track nivel) {
+                    <ion-select-option [value]="nivel.valor">{{ nivel.rotulo }}</ion-select-option>
+                  }
+                </ion-select>
+              </ion-item>
+              <ion-item>
+                <ion-label>Status</ion-label>
+                <ion-select formControlName="status" interface="popover">
+                  <ion-select-option value="PENDENTE">Pendente</ion-select-option>
+                  <ion-select-option value="EM_ANDAMENTO">Em andamento</ion-select-option>
+                  <ion-select-option value="CONCLUIDA">Concluída</ion-select-option>
+                </ion-select>
+              </ion-item>
+              @if (os.dataConclusao) {
+                <p><small>Concluída em {{ os.dataConclusao | date:'dd/MM/yyyy HH:mm' }}</small></p>
+              }
+              <ion-item>
+                <ion-label position="stacked">Observação de acompanhamento</ion-label>
+                <ion-textarea appUppercase formControlName="observacao" rows="3" placeholder="Registre uma atualização"></ion-textarea>
+              </ion-item>
+              <ion-button expand="block" type="submit">Salvar atualização</ion-button>
+            </form>
+          }
+          @if (!podeEditarOs) {
             <div>
-              <label *ngIf="podeEditarOs" class="photo-control">
-                <ion-icon name="camera-outline" aria-hidden="true"></ion-icon>
-                Foto antes da correção
-                <input type="file" accept="image/*" capture="environment" (change)="selecionarFoto($event, 'antes')">
-              </label>
-              <p *ngIf="!podeEditarOs"><strong>Antes da correção</strong></p>
-              <img *ngIf="urlsFoto[os.id + ':antes']" [src]="urlsFoto[os.id + ':antes']" alt="Situação antes da correção">
-              <p *ngIf="!podeEditarOs && !os.fotoAntesId"><small>Nenhuma foto.</small></p>
+              <p><strong>Status:</strong> {{ rotuloStatus(os.status) }}</p>
+              <p><strong>Prazo:</strong> {{ os.prazoCorrecao ? formatarPrazo(os.prazoCorrecao) : 'Aguardando informação do gestor' }}</p>
+              @if (os.observacoes) {
+                <p><strong>Observações:</strong><br>{{ os.observacoes }}</p>
+              }
             </div>
-            <div>
-              <label *ngIf="podeEditarOs" class="photo-control">
-                <ion-icon name="camera-outline" aria-hidden="true"></ion-icon>
-                Foto após a correção
-                <input type="file" accept="image/*" capture="environment" (change)="selecionarFoto($event, 'depois')">
-              </label>
-              <p *ngIf="!podeEditarOs"><strong>Após a correção</strong></p>
-              <p *ngIf="!podeEditarOs && !os.fotoDepoisId"><small>Nenhuma foto.</small></p>
-              <img *ngIf="urlsFoto[os.id + ':depois']" [src]="urlsFoto[os.id + ':depois']" alt="Situação após a correção">
+          }
+          <section class="photos-section">
+            <h3>Registro fotográfico</h3>
+            <div class="photo-grid">
+              <div>
+                @if (podeEditarOs) {
+                  <label class="photo-control">
+                    <ion-icon name="camera-outline" aria-hidden="true"></ion-icon>
+                    Foto antes da correção
+                    <input type="file" accept="image/*" capture="environment" (change)="selecionarFoto($event, 'antes')">
+                  </label>
+                }
+                @if (!podeEditarOs) {
+                  <p><strong>Antes da correção</strong></p>
+                }
+                @if (urlsFoto[os.id + ':antes']) {
+                  <img [src]="urlsFoto[os.id + ':antes']" alt="Situação antes da correção">
+                }
+                @if (!podeEditarOs && !os.fotoAntesId) {
+                  <p><small>Nenhuma foto.</small></p>
+                }
+              </div>
+              <div>
+                @if (podeEditarOs) {
+                  <label class="photo-control">
+                    <ion-icon name="camera-outline" aria-hidden="true"></ion-icon>
+                    Foto após a correção
+                    <input type="file" accept="image/*" capture="environment" (change)="selecionarFoto($event, 'depois')">
+                  </label>
+                }
+                @if (!podeEditarOs) {
+                  <p><strong>Após a correção</strong></p>
+                }
+                @if (!podeEditarOs && !os.fotoDepoisId) {
+                  <p><small>Nenhuma foto.</small></p>
+                }
+                @if (urlsFoto[os.id + ':depois']) {
+                  <img [src]="urlsFoto[os.id + ':depois']" alt="Situação após a correção">
+                }
+              </div>
             </div>
-          </div>
-        </section>
-
-        <section class="history-section">
-          <h3>Histórico de acompanhamento</h3>
-          <ion-list>
-            <ion-item *ngFor="let evento of os.historico || []">
-              <ion-label>
-                <h3>{{ evento.descricao }}</h3>
-                <p>{{ evento.data | date:'dd/MM/yyyy HH:mm' }} · {{ evento.autor }}</p>
-              </ion-label>
-            </ion-item>
-          </ion-list>
-          <p *ngIf="os.observacoes"><strong>Observações:</strong><br>{{ os.observacoes }}</p>
-        </section>
-      </ion-content>
+          </section>
+          <section class="history-section">
+            <h3>Histórico de acompanhamento</h3>
+            <ion-list>
+              @for (evento of os.historico || []; track evento) {
+                <ion-item>
+                  <ion-label>
+                    <h3>{{ evento.descricao }}</h3>
+                    <p>{{ evento.data | date:'dd/MM/yyyy HH:mm' }} · {{ evento.autor }}</p>
+                  </ion-label>
+                </ion-item>
+              }
+            </ion-list>
+            @if (os.observacoes) {
+              <p><strong>Observações:</strong><br>{{ os.observacoes }}</p>
+            }
+          </section>
+        </ion-content>
+      }
     </ng-template>
   </ion-modal>
 
@@ -199,28 +248,36 @@
               <ion-label position="stacked">Setor</ion-label>
               <ion-select formControlName="area" interface="popover" placeholder="Selecione o setor"
                 (ionChange)="aoMudarSetorNovaOs()">
-                <ion-select-option *ngFor="let setor of setoresNovaOs" [value]="setor">{{ setor }}</ion-select-option>
+                @for (setor of setoresNovaOs; track setor) {
+                  <ion-select-option [value]="setor">{{ setor }}</ion-select-option>
+                }
               </ion-select>
             </ion-item>
             <ion-item>
               <ion-label position="stacked">Gestor responsável</ion-label>
               <ion-select formControlName="gestorId" interface="popover" placeholder="Selecione o gestor">
-                <ion-select-option *ngFor="let gestor of gestoresNovaOs" [value]="gestor.id">
-                  {{ gestor.nome }} · {{ gestor.email }}
-                </ion-select-option>
+                @for (gestor of gestoresNovaOs; track gestor) {
+                  <ion-select-option [value]="gestor.id">
+                    {{ gestor.nome }} · {{ gestor.email }}
+                  </ion-select-option>
+                }
               </ion-select>
-              <ion-note slot="helper" *ngIf="novaOsForm.get('area')?.value && !gestoresNovaOs.length" color="warning">
-                Nenhum gestor ativo neste setor. Cadastre em Gestores por Área.
-              </ion-note>
+              @if (novaOsForm.get('area')?.value && !gestoresNovaOs.length) {
+                <ion-note slot="helper" color="warning">
+                  Nenhum gestor ativo neste setor. Cadastre em Gestores por Área.
+                </ion-note>
+              }
             </ion-item>
             <ion-item>
               <ion-select label="Equipamento (opcional)" label-placement="stacked" interface="popover"
                 formControlName="equipamentoId" placeholder="Sem equipamento cadastrado"
                 (ionChange)="aoEscolherEquipamentoNovaOs()">
                 <ion-select-option value="">Sem equipamento cadastrado</ion-select-option>
-                <ion-select-option *ngFor="let equipamento of equipamentosNovaOs" [value]="equipamento.id">
-                  {{ equipamento.tag }} · {{ equipamento.descricao }}
-                </ion-select-option>
+                @for (equipamento of equipamentosNovaOs; track equipamento) {
+                  <ion-select-option [value]="equipamento.id">
+                    {{ equipamento.tag }} · {{ equipamento.descricao }}
+                  </ion-select-option>
+                }
               </ion-select>
             </ion-item>
             <ion-item>
@@ -239,7 +296,9 @@
               <ion-label position="stacked">Criticidade</ion-label>
               <ion-select formControlName="criticidade" interface="popover">
                 <ion-select-option value="">Não definida</ion-select-option>
-                <ion-select-option *ngFor="let nivel of criticidades" [value]="nivel.valor">{{ nivel.rotulo }}</ion-select-option>
+                @for (nivel of criticidades; track nivel) {
+                  <ion-select-option [value]="nivel.valor">{{ nivel.rotulo }}</ion-select-option>
+                }
               </ion-select>
               <ion-note slot="helper">{{ prazoPrevistoNovaOs }}</ion-note>
             </ion-item>
@@ -250,10 +309,12 @@
             {{ fotoNovaOs ? 'Trocar foto' : 'Foto do problema (opcional)' }}
             <input type="file" accept="image/*" capture="environment" (change)="selecionarFotoNovaOs($event)">
           </label>
-          <div *ngIf="urlPreviaNovaOs" class="photo-grid">
-            <img [src]="urlPreviaNovaOs" alt="Foto do problema">
-            <ion-button fill="clear" color="danger" size="small" type="button" (click)="limparFotoNovaOs()">Remover foto</ion-button>
-          </div>
+          @if (urlPreviaNovaOs) {
+            <div class="photo-grid">
+              <img [src]="urlPreviaNovaOs" alt="Foto do problema">
+              <ion-button fill="clear" color="danger" size="small" type="button" (click)="limparFotoNovaOs()">Remover foto</ion-button>
+            </div>
+          }
 
           <ion-button expand="block" type="submit" class="ion-margin-top" [disabled]="novaOsForm.invalid || salvandoNovaOs">
             {{ salvandoNovaOs ? 'Abrindo OS...' : 'Abrir OS' }}

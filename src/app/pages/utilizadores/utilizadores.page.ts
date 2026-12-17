@@ -1,5 +1,4 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
   AlertController, IonBadge, IonButton, IonButtons, IonCheckbox, IonContent, IonHeader, IonIcon,
@@ -26,9 +25,27 @@ interface PermissaoCadastro {
   styleUrls: ['./utilizadores.page.scss'],
   standalone: true,
   imports: [
-    CommonModule, ReactiveFormsModule, UppercaseInputDirective, IonBadge, IonButton, IonButtons,
-    IonCheckbox, IonContent, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList,
-    IonMenuButton, IonModal, IonNote, IonSelect, IonSelectOption, IonTitle, IonToggle, IonToolbar
+    ReactiveFormsModule,
+    UppercaseInputDirective,
+    IonBadge,
+    IonButton,
+    IonButtons,
+    IonCheckbox,
+    IonContent,
+    IonHeader,
+    IonIcon,
+    IonInput,
+    IonItem,
+    IonLabel,
+    IonList,
+    IonMenuButton,
+    IonModal,
+    IonNote,
+    IonSelect,
+    IonSelectOption,
+    IonTitle,
+    IonToggle,
+    IonToolbar
   ]
 })
 export class UtilizadoresPage implements OnInit {

@@ -5,9 +5,11 @@
     </ion-buttons>
     <ion-title>Setores</ion-title>
     <ion-buttons slot="end">
-      <ion-button *ngIf="podeGerenciar" aria-label="Adicionar setor" (click)="abrirNovoSetor()">
-        <ion-icon slot="icon-only" name="add-outline"></ion-icon>
-      </ion-button>
+      @if (podeGerenciar) {
+        <ion-button aria-label="Adicionar setor" (click)="abrirNovoSetor()">
+          <ion-icon slot="icon-only" name="add-outline"></ion-icon>
+        </ion-button>
+      }
     </ion-buttons>
   </ion-toolbar>
 </ion-header>
@@ -20,7 +22,9 @@
         Checklists, usuários e gestores são ligados a um destes setores, e o título e o rótulo
         do responsável aparecem no PDF dos checklists do setor.
       </p>
-      <p *ngIf="!podeGerenciar">Somente supervisores podem alterar os setores.</p>
+      @if (!podeGerenciar) {
+        <p>Somente supervisores podem alterar os setores.</p>
+      }
     </ion-label>
   </ion-item>
 
@@ -36,37 +40,42 @@
     </ion-item>
   }
 
-  <ion-list *ngIf="setores.length; else listaVazia">
-    <ion-item *ngFor="let setor of setores">
-      <ion-icon slot="start" name="business-outline" aria-hidden="true"></ion-icon>
-      <ion-label class="ion-text-wrap">
-        <h2>{{ setor.nome }}</h2>
-        <p>Título do PDF: {{ setor.tituloRelatorio }}</p>
-        <p>Responsável no PDF: {{ setor.rotuloResponsavel }}</p>
-        <p>Prazos da OS: baixa {{ setor.prazosDias.BAIXA }}d · média {{ setor.prazosDias.MEDIA }}d ·
-          alta {{ setor.prazosDias.ALTA }}d · crítica {{ setor.prazosDias.CRITICA }}d</p>
-        <ion-badge [color]="setor.ativo ? 'success' : 'medium'">
-          {{ setor.ativo ? 'Ativo' : 'Inativo' }}
-        </ion-badge>
-      </ion-label>
-      <ion-buttons slot="end" *ngIf="podeGerenciar">
-        <ion-button [attr.aria-label]="'Editar ' + setor.nome" (click)="abrirEdicao(setor)">
-          <ion-icon slot="icon-only" name="create-outline"></ion-icon>
-        </ion-button>
-        <ion-button color="danger" [attr.aria-label]="'Excluir ' + setor.nome" (click)="excluirSetor(setor)">
-          <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
-        </ion-button>
-      </ion-buttons>
-    </ion-item>
-  </ion-list>
-
-  <ng-template #listaVazia>
+  @if (setores.length) {
+    <ion-list>
+      @for (setor of setores; track setor) {
+        <ion-item>
+          <ion-icon slot="start" name="business-outline" aria-hidden="true"></ion-icon>
+          <ion-label class="ion-text-wrap">
+            <h2>{{ setor.nome }}</h2>
+            <p>Título do PDF: {{ setor.tituloRelatorio }}</p>
+            <p>Responsável no PDF: {{ setor.rotuloResponsavel }}</p>
+            <p>Prazos da OS: baixa {{ setor.prazosDias.BAIXA }}d · média {{ setor.prazosDias.MEDIA }}d ·
+            alta {{ setor.prazosDias.ALTA }}d · crítica {{ setor.prazosDias.CRITICA }}d</p>
+            <ion-badge [color]="setor.ativo ? 'success' : 'medium'">
+              {{ setor.ativo ? 'Ativo' : 'Inativo' }}
+            </ion-badge>
+          </ion-label>
+          @if (podeGerenciar) {
+            <ion-buttons slot="end">
+              <ion-button [attr.aria-label]="'Editar ' + setor.nome" (click)="abrirEdicao(setor)">
+                <ion-icon slot="icon-only" name="create-outline"></ion-icon>
+              </ion-button>
+              <ion-button color="danger" [attr.aria-label]="'Excluir ' + setor.nome" (click)="excluirSetor(setor)">
+                <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+              </ion-button>
+            </ion-buttons>
+          }
+        </ion-item>
+      }
+    </ion-list>
+  } @else {
     @if (!carregando && !erroCarregamento) {
       <ion-item lines="none">
         <ion-label class="ion-text-center">Nenhum setor cadastrado.</ion-label>
       </ion-item>
     }
-  </ng-template>
+  }
+
 
   <ion-modal [isOpen]="isModalOpen" (didDismiss)="fecharModal()">
     <ng-template>
@@ -84,20 +93,22 @@
             <ion-item>
               <ion-label position="stacked">Nome do setor</ion-label>
               <ion-input appUppercase formControlName="nome" maxlength="60"
-                placeholder="Ex.: MANUTENÇÃO, OFICINA, OBRAS, SESMT"></ion-input>
+              placeholder="Ex.: MANUTENÇÃO, OFICINA, OBRAS, SESMT"></ion-input>
             </ion-item>
-            <ion-note *ngIf="setorEmEdicao" color="medium" class="ion-padding-horizontal">
-              Ao renomear, checklists, usuários, gestores, inspeções e OS do setor passam para o novo nome.
-            </ion-note>
+            @if (setorEmEdicao) {
+              <ion-note color="medium" class="ion-padding-horizontal">
+                Ao renomear, checklists, usuários, gestores, inspeções e OS do setor passam para o novo nome.
+              </ion-note>
+            }
             <ion-item>
               <ion-label position="stacked">Título do relatório (PDF)</ion-label>
               <ion-input appUppercase formControlName="tituloRelatorio"
-                [placeholder]="tituloPadrao"></ion-input>
+              [placeholder]="tituloPadrao"></ion-input>
             </ion-item>
             <ion-item>
               <ion-label position="stacked">Rótulo de quem preenche (PDF)</ion-label>
               <ion-input appUppercase formControlName="rotuloResponsavel"
-                [placeholder]="rotuloPadrao"></ion-input>
+              [placeholder]="rotuloPadrao"></ion-input>
             </ion-item>
             <div formGroupName="prazosDias" class="prazos">
               <p class="prazos-titulo">Prazo da OS por criticidade (dias corridos)</p>

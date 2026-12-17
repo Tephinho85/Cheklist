@@ -1,5 +1,4 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
   AlertController, IonBadge, IonButton, IonButtons, IonContent, IonHeader, IonIcon,
@@ -21,9 +20,24 @@ import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
   styleUrls: ['./setores.page.scss'],
   standalone: true,
   imports: [
-    CommonModule, ReactiveFormsModule, UppercaseInputDirective, IonBadge, IonButton, IonButtons,
-    IonContent, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonMenuButton,
-    IonModal, IonNote, IonTitle, IonToggle, IonToolbar
+    ReactiveFormsModule,
+    UppercaseInputDirective,
+    IonBadge,
+    IonButton,
+    IonButtons,
+    IonContent,
+    IonHeader,
+    IonIcon,
+    IonInput,
+    IonItem,
+    IonLabel,
+    IonList,
+    IonMenuButton,
+    IonModal,
+    IonNote,
+    IonTitle,
+    IonToggle,
+    IonToolbar
   ]
 })
 export class SetoresPage implements OnInit {

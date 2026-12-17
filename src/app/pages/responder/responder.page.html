@@ -1,234 +1,273 @@
-<div *ngIf="carregando" class="loading-container">
-  <ion-spinner name="crescent" color="primary"></ion-spinner>
-  <p>Carregando checklist...</p>
-</div>
+@if (carregando) {
+  <div class="loading-container">
+    <ion-spinner name="crescent" color="primary"></ion-spinner>
+    <p>Carregando checklist...</p>
+  </div>
+}
 
-<form [formGroup]="checklistForm" (ngSubmit)="salvarChecklist()" *ngIf="!carregando && checklistForm" class="page-container">
-  
-  <ion-header class="ion-no-border header-inspecao">
-    <ion-toolbar color="primary">
-      <ion-buttons slot="start">
-        <ion-menu-button></ion-menu-button>
-      </ion-buttons>
-      <ion-title>Responder Checklist</ion-title>
-    </ion-toolbar>
-
-    <div class="aviso-offline" *ngIf="!fila.online() || fila.pendentes() > 0">
-      <span *ngIf="!fila.online()">📴 Sem internet — as inspeções e OS ficam guardadas no aparelho.</span>
-      <span *ngIf="fila.online() && fila.pendentes() > 0">⏳ {{ fila.pendentes() }} pendência(s) aguardando envio.</span>
-    </div>
-
-    <!-- Barra de Progresso -->
-    <div class="progress-bar-container">
-      <div class="progress-info">
-        <span>Progresso da Inspeção</span>
-        <span>{{ obterProgresso() | percent:'1.0-0' }}</span>
-      </div>
-      <ion-progress-bar [value]="obterProgresso()" color="success"></ion-progress-bar>
-    </div>
-  </ion-header>
-
-  <ion-content class="dark-content">
-    <!-- Seleção, ações e cabeçalho da ficha rolam junto com as perguntas,
-         para não ocupar metade da tela do celular. -->
-    <!-- Novo Botão de Pesquisa (Substitui o Select) -->
-    <div class="custom-select-card" style="margin-top: 10px; cursor: pointer;">
-      <ion-item lines="none" detail="false" (click)="abrirPesquisa()" style="--background: transparent; cursor: pointer;">
-        <ion-label position="stacked" style="color: var(--ion-color-medium);">Selecione o Checklist:</ion-label>
-        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 8px;">
-          <strong *ngIf="checklistAtual" style="font-size: 1.1em;">
-            [{{ checklistAtual.codigo }}] - {{ checklistAtual.descricao }}
-          </strong>
-          <span *ngIf="!checklistAtual" style="color: var(--ion-color-medium);">Tocar para pesquisar...</span>
-          <ion-icon name="search-outline" color="primary"></ion-icon>
+@if (!carregando && checklistForm) {
+  <form [formGroup]="checklistForm" (ngSubmit)="salvarChecklist()" class="page-container">
+    <ion-header class="ion-no-border header-inspecao">
+      <ion-toolbar color="primary">
+        <ion-buttons slot="start">
+          <ion-menu-button></ion-menu-button>
+        </ion-buttons>
+        <ion-title>Responder Checklist</ion-title>
+      </ion-toolbar>
+      @if (!fila.online() || fila.pendentes() > 0) {
+        <div class="aviso-offline">
+          @if (!fila.online()) {
+            <span>📴 Sem internet — as inspeções e OS ficam guardadas no aparelho.</span>
+          }
+          @if (fila.online() && fila.pendentes() > 0) {
+            <span>⏳ {{ fila.pendentes() }} pendência(s) aguardando envio.</span>
+          }
         </div>
-      </ion-item>
-    </div>
-
-    <!-- Ações do Checklist -->
-    <div class="action-buttons">
-      <ion-button type="button" fill="clear" size="small" color="secondary" (click)="clonarChecklistAtual()" title="Clonar Checklist">
-        <ion-icon slot="icon-only" name="copy-outline"></ion-icon>
-      </ion-button>
-      <ion-button type="button" fill="clear" size="small" color="warning" (click)="editarChecklistAtual()" title="Editar Checklist">
-        <ion-icon slot="icon-only" name="create-outline"></ion-icon>
-      </ion-button>
-      <ion-button type="button" fill="clear" size="small" color="danger" (click)="confirmarExclusaoChecklist()" title="Excluir Checklist">
-        <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
-      </ion-button>
-      <ion-button type="button" fill="clear" size="small" color="tertiary" (click)="imprimirPDF()" title="Imprimir Checklist">
-        <ion-icon slot="icon-only" name="print-outline"></ion-icon>
-      </ion-button>
-      <!-- Botão para abrir o histórico de inspeções salvas -->
-      <ion-button type="button" fill="clear" size="small" color="success" (click)="abrirModalHistorico()" title="Histórico de Inspeções">
-        <ion-icon slot="icon-only" name="time-outline"></ion-icon>
-      </ion-button>
-      <ion-button type="button" fill="clear" size="small" color="primary" (click)="abrirLeitorQr()" title="Ler QR do equipamento">
-        <ion-icon slot="icon-only" name="qr-code-outline"></ion-icon>
-      </ion-button>
-    </div>
-
-    <!-- Equipamento inspecionado (obrigatório no pré-uso) -->
-    <div class="custom-select-card equipamento-card" *ngIf="checklistAtual && (ehPreUso || equipamentoSelecionado)">
-      <ion-select
-        label="Equipamento{{ ehPreUso ? ' *' : '' }}"
-        label-placement="stacked"
-        interface="popover"
-        placeholder="Escolha ou leia o QR da etiqueta"
-        [value]="equipamentoSelecionadoId"
-        (ionChange)="selecionarEquipamento($event)">
-        <ion-select-option *ngFor="let equipamento of equipamentosDoChecklist" [value]="equipamento.id">
-          {{ equipamento.tag }} · {{ equipamento.descricao }}{{ equipamento.situacao === 'BLOQUEADO' ? ' (BLOQUEADO)' : '' }}
-        </ion-select-option>
-      </ion-select>
-      <p *ngIf="ehPreUso && !equipamentosDoChecklist.length" class="aviso-equipamento">
-        Nenhum equipamento cadastrado para este setor. Cadastre em Equipamentos.
-      </p>
-      <div *ngIf="equipamentoSelecionado?.situacao === 'BLOQUEADO'" class="banner-bloqueado">
-        <strong>⛔ {{ equipamentoSelecionado.tag }} BLOQUEADO — NÃO UTILIZAR</strong>
-        <span>{{ equipamentoSelecionado.motivoBloqueio }}</span>
-      </div>
-    </div>
-    
-    <!-- Cabeçalho do Checklist Selecionado -->
-    <div class="checklist-branding" *ngIf="checklistAtual">
-      <div class="branding-info">
-        <h1>{{ checklistAtual.descricao }}</h1>
-        <p>Código: {{ checklistAtual.codigo }} | Revisão: {{ checklistAtual.revisao }}</p>
-      </div>
-      <ion-button type="button" fill="outline" color="danger" size="small" (click)="limparRespostas()">
-        Limpar Ficha
-      </ion-button>
-    </div>
-
-    <div *ngIf="checklistAtual" class="questions-list">
-      <div *ngFor="let item of checklistAtual.itens">
-        
-        <!-- Cabeçalho de Secção -->
-        <div *ngIf="!item.tipoResposta" class="section-header">
-          <h2>{{ item.item }} - {{ item.descricao }}</h2>
-          <span class="section-subtitle">Seção</span>
+      }
+      <!-- Barra de Progresso -->
+      <div class="progress-bar-container">
+        <div class="progress-info">
+          <span>Progresso da Inspeção</span>
+          <span>{{ obterProgresso() | percent:'1.0-0' }}</span>
         </div>
-
-        <!-- Card de Pergunta -->
-        <div *ngIf="item.tipoResposta" class="question-container">
-          <p class="question-text">
-            <strong>{{ item.item }}.</strong> {{ item.descricao }}
-            <span *ngIf="item.obrigatorio" class="required-star">*</span>
-          </p>
-
-          <!-- Resposta tipo Seleção -->
-          <div *ngIf="item.tipoResposta === 'Selecao'" class="input-row">
-            <ion-label>Avaliação</ion-label>
-            <ion-select 
-              placeholder="Selecione o status" 
-              [formControlName]="obterChaveSanitizada('resposta', checklistAtual.codigo, item.item)" 
-              (ionChange)="aoAlterarResposta(item, $event.detail.value)" 
-              interface="popover" 
-              class="custom-select">
-              <ion-select-option *ngFor="let opcao of item.opcoes" [value]="opcao">{{ opcao | uppercase }}</ion-select-option>
-            </ion-select>
+        <ion-progress-bar [value]="obterProgresso()" color="success"></ion-progress-bar>
+      </div>
+    </ion-header>
+    <ion-content class="dark-content">
+      <!-- Seleção, ações e cabeçalho da ficha rolam junto com as perguntas,
+      para não ocupar metade da tela do celular. -->
+      <!-- Novo Botão de Pesquisa (Substitui o Select) -->
+      <div class="custom-select-card" style="margin-top: 10px; cursor: pointer;">
+        <ion-item lines="none" detail="false" (click)="abrirPesquisa()" style="--background: transparent; cursor: pointer;">
+          <ion-label position="stacked" style="color: var(--ion-color-medium);">Selecione o Checklist:</ion-label>
+          <div style="display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 8px;">
+            @if (checklistAtual) {
+              <strong style="font-size: 1.1em;">
+                [{{ checklistAtual.codigo }}] - {{ checklistAtual.descricao }}
+              </strong>
+            }
+            @if (!checklistAtual) {
+              <span style="color: var(--ion-color-medium);">Tocar para pesquisar...</span>
+            }
+            <ion-icon name="search-outline" color="primary"></ion-icon>
           </div>
-
-          <!-- Resposta tipo Radio -->
-          <div *ngIf="item.tipoResposta === 'Radio'" class="radio-group-container">
-            <ion-label class="group-label">Escolha uma opção:</ion-label>
-            <ion-radio-group [formControlName]="obterChaveSanitizada('resposta', checklistAtual.codigo, item.item)" (ionChange)="aoAlterarResposta(item, $event.detail.value)">
-              <ion-item *ngFor="let opcao of item.opcoes" lines="none" class="radio-item">
-                <ion-radio [value]="opcao" label-placement="end" justify="start">{{ opcao | uppercase }}</ion-radio>
-              </ion-item>
-            </ion-radio-group>
+        </ion-item>
+      </div>
+      <!-- Ações do Checklist -->
+      <div class="action-buttons">
+        <ion-button type="button" fill="clear" size="small" color="secondary" (click)="clonarChecklistAtual()" title="Clonar Checklist">
+          <ion-icon slot="icon-only" name="copy-outline"></ion-icon>
+        </ion-button>
+        <ion-button type="button" fill="clear" size="small" color="warning" (click)="editarChecklistAtual()" title="Editar Checklist">
+          <ion-icon slot="icon-only" name="create-outline"></ion-icon>
+        </ion-button>
+        <ion-button type="button" fill="clear" size="small" color="danger" (click)="confirmarExclusaoChecklist()" title="Excluir Checklist">
+          <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+        </ion-button>
+        <ion-button type="button" fill="clear" size="small" color="tertiary" (click)="imprimirPDF()" title="Imprimir Checklist">
+          <ion-icon slot="icon-only" name="print-outline"></ion-icon>
+        </ion-button>
+        <!-- Botão para abrir o histórico de inspeções salvas -->
+        <ion-button type="button" fill="clear" size="small" color="success" (click)="abrirModalHistorico()" title="Histórico de Inspeções">
+          <ion-icon slot="icon-only" name="time-outline"></ion-icon>
+        </ion-button>
+        <ion-button type="button" fill="clear" size="small" color="primary" (click)="abrirLeitorQr()" title="Ler QR do equipamento">
+          <ion-icon slot="icon-only" name="qr-code-outline"></ion-icon>
+        </ion-button>
+      </div>
+      <!-- Equipamento inspecionado (obrigatório no pré-uso) -->
+      @if (checklistAtual && (ehPreUso || equipamentoSelecionado)) {
+        <div class="custom-select-card equipamento-card">
+          <ion-select
+            label="Equipamento{{ ehPreUso ? ' *' : '' }}"
+            label-placement="stacked"
+            interface="popover"
+            placeholder="Escolha ou leia o QR da etiqueta"
+            [value]="equipamentoSelecionadoId"
+            (ionChange)="selecionarEquipamento($event)">
+            @for (equipamento of equipamentosDoChecklist; track equipamento) {
+              <ion-select-option [value]="equipamento.id">
+                {{ equipamento.tag }} · {{ equipamento.descricao }}{{ equipamento.situacao === 'BLOQUEADO' ? ' (BLOQUEADO)' : '' }}
+              </ion-select-option>
+            }
+          </ion-select>
+          @if (ehPreUso && !equipamentosDoChecklist.length) {
+            <p class="aviso-equipamento">
+              Nenhum equipamento cadastrado para este setor. Cadastre em Equipamentos.
+            </p>
+          }
+          @if (equipamentoSelecionado?.situacao === 'BLOQUEADO') {
+            <div class="banner-bloqueado">
+              <strong>⛔ {{ equipamentoSelecionado.tag }} BLOQUEADO — NÃO UTILIZAR</strong>
+              <span>{{ equipamentoSelecionado.motivoBloqueio }}</span>
+            </div>
+          }
+        </div>
+      }
+      <!-- Cabeçalho do Checklist Selecionado -->
+      @if (checklistAtual) {
+        <div class="checklist-branding">
+          <div class="branding-info">
+            <h1>{{ checklistAtual.descricao }}</h1>
+            <p>Código: {{ checklistAtual.codigo }} | Revisão: {{ checklistAtual.revisao }}</p>
           </div>
-
-          <!-- Resposta tipo Número -->
-          <div *ngIf="item.tipoResposta === 'Numero'" class="input-row">
-            <ion-label>Medição (Número)</ion-label>
-            <ion-input type="number" inputmode="decimal" placeholder="Digite o valor numérico..." [formControlName]="obterChaveSanitizada('resposta', checklistAtual.codigo, item.item)" (ionChange)="aoAlterarResposta(item, $event.detail.value)"></ion-input>
-          </div>
-          <p *ngIf="item.tipoResposta === 'Numero' && possuiLimites(item)" class="faixa-numero"
-             [class.fora]="isRespostaNaoConforme(item.item)">
-            Faixa aceita: {{ descreverFaixa(item) }}
-            <strong *ngIf="isRespostaNaoConforme(item.item)"> — FORA DA FAIXA</strong>
-          </p>
-
-          <!-- Resposta tipo Texto Livre -->
-          <div *ngIf="item.tipoResposta === 'TextoLivre'" class="input-row">
-            <ion-label>Resposta Textual</ion-label>
-            <ion-input appUppercase type="text" placeholder="Digite a resposta por extenso..." [formControlName]="obterChaveSanitizada('resposta', checklistAtual.codigo, item.item)"></ion-input>
-          </div>
-
-          <!-- Campo de Observação -->
-          <div *ngIf="item.observacaoTipo === 'Texto Livre'" class="input-row observation-row">
-            <ion-label>Observação</ion-label>
-            <ion-input appUppercase type="text" placeholder="Justificativa ou desvio encontrado..." [formControlName]="obterChaveSanitizada('observacao', checklistAtual.codigo, item.item)"></ion-input>
-          </div>
-
-          <ion-note *ngIf="osCriadaParaItem(item.item) as numeroOs" color="success">
-            OS {{ numeroOs }} gerada para este item.
-          </ion-note>
-          <ion-button
-            *ngIf="isRespostaNaoConforme(item.item) && !osCriadaParaItem(item.item)"
-            fill="outline"
-            color="danger"
-            size="small"
-            (click)="abrirSolicitacaoOs(item)">
-            Completar dados da Ordem de Serviço
+          <ion-button type="button" fill="outline" color="danger" size="small" (click)="limparRespostas()">
+            Limpar Ficha
           </ion-button>
-
-          <!-- Mensagem de erro/validação -->
-          <ion-note 
-            color="danger" 
-            class="error-note" 
-            *ngIf="isCampoInvalido('resposta', checklistAtual.codigo, item.item)">
-            Este campo é de preenchimento obrigatório.
-          </ion-note>
         </div>
-
-      </div>
-
-      <div class="question-container inspection-extra-field">
-        <p class="question-text">OBSERVAÇÕES GERAIS</p>
-        <ion-textarea
-          appUppercase
-          formControlName="observacoesRonda"
-          rows="4"
-          autoGrow="true"
-          placeholder="Digite aqui outras observações importantes da inspeção...">
-        </ion-textarea>
-      </div>
-
-      <div class="question-container inspection-extra-field">
-        <p class="question-text">ORDENS DE SERVIÇO ABERTAS NESTA INSPEÇÃO</p>
-        <ion-textarea
-          formControlName="ordensServico"
-          rows="3"
-          autoGrow="true"
-          readonly="true">
-        </ion-textarea>
-        <ion-note color="medium">Este campo é preenchido automaticamente com o item e o número da OS criada nesta inspeção.</ion-note>
-      </div>
-
-      <div class="question-container inspection-extra-field">
-        <p class="question-text">
-          ASSINATURA DO RESPONSÁVEL
-          <span *ngIf="checklistAtual.exigeAssinatura" class="required-star">*</span>
-          <span *ngIf="!checklistAtual.exigeAssinatura" class="opcional">(opcional)</span>
-        </p>
-        <app-assinatura
-          [nome]="(authService.getUsuarioLogado()?.nome || '') | uppercase"
-          [obrigatoria]="!!checklistAtual.exigeAssinatura"
-          (alterada)="aoAssinar($event)"></app-assinatura>
-      </div>
-    </div>
-  </ion-content>
-
-  <ion-footer class="ion-no-border footer-action">
-    <ion-button expand="block" type="submit" color="primary" class="btn-save-finish">
-      <ion-icon slot="start" name="save-outline"></ion-icon>
-      GRAVAR E FINALIZAR INSPEÇÃO
-    </ion-button>
-  </ion-footer>
-</form>
+      }
+      @if (checklistAtual) {
+        <div class="questions-list">
+          @for (item of checklistAtual.itens; track item) {
+            <div>
+              <!-- Cabeçalho de Secção -->
+              @if (!item.tipoResposta) {
+                <div class="section-header">
+                  <h2>{{ item.item }} - {{ item.descricao }}</h2>
+                  <span class="section-subtitle">Seção</span>
+                </div>
+              }
+              <!-- Card de Pergunta -->
+              @if (item.tipoResposta) {
+                <div class="question-container">
+                  <p class="question-text">
+                    <strong>{{ item.item }}.</strong> {{ item.descricao }}
+                    @if (item.obrigatorio) {
+                      <span class="required-star">*</span>
+                    }
+                  </p>
+                  <!-- Resposta tipo Seleção -->
+                  @if (item.tipoResposta === 'Selecao') {
+                    <div class="input-row">
+                      <ion-label>Avaliação</ion-label>
+                      <ion-select
+                        placeholder="Selecione o status"
+                        [formControlName]="obterChaveSanitizada('resposta', checklistAtual.codigo, item.item)"
+                        (ionChange)="aoAlterarResposta(item, $event.detail.value)"
+                        interface="popover"
+                        class="custom-select">
+                        @for (opcao of item.opcoes; track opcao) {
+                          <ion-select-option [value]="opcao">{{ opcao | uppercase }}</ion-select-option>
+                        }
+                      </ion-select>
+                    </div>
+                  }
+                  <!-- Resposta tipo Radio -->
+                  @if (item.tipoResposta === 'Radio') {
+                    <div class="radio-group-container">
+                      <ion-label class="group-label">Escolha uma opção:</ion-label>
+                      <ion-radio-group [formControlName]="obterChaveSanitizada('resposta', checklistAtual.codigo, item.item)" (ionChange)="aoAlterarResposta(item, $event.detail.value)">
+                        @for (opcao of item.opcoes; track opcao) {
+                          <ion-item lines="none" class="radio-item">
+                            <ion-radio [value]="opcao" label-placement="end" justify="start">{{ opcao | uppercase }}</ion-radio>
+                          </ion-item>
+                        }
+                      </ion-radio-group>
+                    </div>
+                  }
+                  <!-- Resposta tipo Número -->
+                  @if (item.tipoResposta === 'Numero') {
+                    <div class="input-row">
+                      <ion-label>Medição (Número)</ion-label>
+                      <ion-input type="number" inputmode="decimal" placeholder="Digite o valor numérico..." [formControlName]="obterChaveSanitizada('resposta', checklistAtual.codigo, item.item)" (ionChange)="aoAlterarResposta(item, $event.detail.value)"></ion-input>
+                    </div>
+                  }
+                  @if (item.tipoResposta === 'Numero' && possuiLimites(item)) {
+                    <p class="faixa-numero"
+                      [class.fora]="isRespostaNaoConforme(item.item)">
+                      Faixa aceita: {{ descreverFaixa(item) }}
+                      @if (isRespostaNaoConforme(item.item)) {
+                        <strong> — FORA DA FAIXA</strong>
+                      }
+                    </p>
+                  }
+                  <!-- Resposta tipo Texto Livre -->
+                  @if (item.tipoResposta === 'TextoLivre') {
+                    <div class="input-row">
+                      <ion-label>Resposta Textual</ion-label>
+                      <ion-input appUppercase type="text" placeholder="Digite a resposta por extenso..." [formControlName]="obterChaveSanitizada('resposta', checklistAtual.codigo, item.item)"></ion-input>
+                    </div>
+                  }
+                  <!-- Campo de Observação -->
+                  @if (item.observacaoTipo === 'Texto Livre') {
+                    <div class="input-row observation-row">
+                      <ion-label>Observação</ion-label>
+                      <ion-input appUppercase type="text" placeholder="Justificativa ou desvio encontrado..." [formControlName]="obterChaveSanitizada('observacao', checklistAtual.codigo, item.item)"></ion-input>
+                    </div>
+                  }
+                  @if (osCriadaParaItem(item.item); as numeroOs) {
+                    <ion-note color="success">
+                      OS {{ numeroOs }} gerada para este item.
+                    </ion-note>
+                  }
+                  @if (isRespostaNaoConforme(item.item) && !osCriadaParaItem(item.item)) {
+                    <ion-button
+                      fill="outline"
+                      color="danger"
+                      size="small"
+                      (click)="abrirSolicitacaoOs(item)">
+                      Completar dados da Ordem de Serviço
+                    </ion-button>
+                  }
+                  <!-- Mensagem de erro/validação -->
+                  @if (isCampoInvalido('resposta', checklistAtual.codigo, item.item)) {
+                    <ion-note
+                      color="danger"
+                      class="error-note"
+                      >
+                      Este campo é de preenchimento obrigatório.
+                    </ion-note>
+                  }
+                </div>
+              }
+            </div>
+          }
+          <div class="question-container inspection-extra-field">
+            <p class="question-text">OBSERVAÇÕES GERAIS</p>
+            <ion-textarea
+              appUppercase
+              formControlName="observacoesRonda"
+              rows="4"
+              autoGrow="true"
+              placeholder="Digite aqui outras observações importantes da inspeção...">
+            </ion-textarea>
+          </div>
+          <div class="question-container inspection-extra-field">
+            <p class="question-text">ORDENS DE SERVIÇO ABERTAS NESTA INSPEÇÃO</p>
+            <ion-textarea
+              formControlName="ordensServico"
+              rows="3"
+              autoGrow="true"
+              readonly="true">
+            </ion-textarea>
+            <ion-note color="medium">Este campo é preenchido automaticamente com o item e o número da OS criada nesta inspeção.</ion-note>
+          </div>
+          <div class="question-container inspection-extra-field">
+            <p class="question-text">
+              ASSINATURA DO RESPONSÁVEL
+              @if (checklistAtual.exigeAssinatura) {
+                <span class="required-star">*</span>
+              }
+              @if (!checklistAtual.exigeAssinatura) {
+                <span class="opcional">(opcional)</span>
+              }
+            </p>
+            <app-assinatura
+              [nome]="(authService.getUsuarioLogado()?.nome || '') | uppercase"
+              [obrigatoria]="!!checklistAtual.exigeAssinatura"
+            (alterada)="aoAssinar($event)"></app-assinatura>
+          </div>
+        </div>
+      }
+    </ion-content>
+    <ion-footer class="ion-no-border footer-action">
+      <ion-button expand="block" type="submit" color="primary" class="btn-save-finish">
+        <ion-icon slot="start" name="save-outline"></ion-icon>
+        GRAVAR E FINALIZAR INSPEÇÃO
+      </ion-button>
+    </ion-footer>
+  </form>
+}
 
 <!-- Modal de Pesquisa de Checklists Inteligente -->
 <ion-modal [isOpen]="exibirModalPesquisa" (didDismiss)="fecharPesquisa()">
@@ -244,25 +283,31 @@
       </ion-toolbar>
       <ion-toolbar color="primary">
         <ion-searchbar appUppercase
-          placeholder="Digite o código ou nome..." 
+          placeholder="Digite o código ou nome..."
           (ionInput)="filtrarChecklists($event)"
           [debounce]="250">
         </ion-searchbar>
       </ion-toolbar>
     </ion-header>
     <ion-content>
-      <ion-list *ngIf="checklistsFiltrados.length > 0">
-        <ion-item *ngFor="let cl of checklistsFiltrados" button (click)="selecionarChecklistPelaPesquisa(cl.codigo)">
-          <ion-label>
-            <h2><strong>[{{ cl.codigo }}]</strong></h2>
-            <p>{{ cl.descricao }}</p>
-          </ion-label>
-        </ion-item>
-      </ion-list>
-      <div *ngIf="checklistsFiltrados.length === 0" class="ion-text-center ion-padding" style="color: var(--ion-color-medium); margin-top: 20px;">
-        <ion-icon name="search-outline" style="font-size: 48px;"></ion-icon>
-        <p>Nenhum checklist encontrado com esse termo.</p>
-      </div>
+      @if (checklistsFiltrados.length > 0) {
+        <ion-list>
+          @for (cl of checklistsFiltrados; track cl) {
+            <ion-item button (click)="selecionarChecklistPelaPesquisa(cl.codigo)">
+              <ion-label>
+                <h2><strong>[{{ cl.codigo }}]</strong></h2>
+                <p>{{ cl.descricao }}</p>
+              </ion-label>
+            </ion-item>
+          }
+        </ion-list>
+      }
+      @if (checklistsFiltrados.length === 0) {
+        <div class="ion-text-center ion-padding" style="color: var(--ion-color-medium); margin-top: 20px;">
+          <ion-icon name="search-outline" style="font-size: 48px;"></ion-icon>
+          <p>Nenhum checklist encontrado com esse termo.</p>
+        </div>
+      }
     </ion-content>
   </ng-template>
 </ion-modal>
@@ -279,48 +324,71 @@
       </ion-toolbar>
     </ion-header>
     <ion-content class="ion-padding">
-      <div *ngIf="carregandoHistorico" class="ion-text-center ion-padding">
-        <ion-spinner name="crescent" color="primary"></ion-spinner>
-        <p>Carregando histórico...</p>
-      </div>
-      <div *ngIf="!carregandoHistorico && historicoInspecoes.length === 0" class="ion-text-center ion-padding">
-        <p>Nenhuma inspeção foi gravada até o momento.</p>
-      </div>
+      @if (carregandoHistorico) {
+        <div class="ion-text-center ion-padding">
+          <ion-spinner name="crescent" color="primary"></ion-spinner>
+          <p>Carregando histórico...</p>
+        </div>
+      }
+      @if (!carregandoHistorico && historicoInspecoes.length === 0) {
+        <div class="ion-text-center ion-padding">
+          <p>Nenhuma inspeção foi gravada até o momento.</p>
+        </div>
+      }
 
-      <ion-searchbar
-        *ngIf="historicoInspecoes.length > 0"
-        appUppercase
-        placeholder="Buscar por código, checklist, responsável ou data"
-        (ionInput)="filtrarHistorico($event)">
-      </ion-searchbar>
+      @if (historicoInspecoes.length > 0) {
+        <ion-searchbar
+          appUppercase
+          placeholder="Buscar por código, checklist, responsável ou data"
+          (ionInput)="filtrarHistorico($event)">
+        </ion-searchbar>
+      }
 
-      <ion-list *ngIf="historicoInspecoes.length > 0">
-        <ion-item *ngFor="let item of historicoFiltrado">
-          <ion-label>
-            <h2><strong>[{{ item.codigoChecklist }}]</strong> {{ item.descricao }}</h2>
-            <p>Data: {{ item.dataExecucao | date:'dd/MM/yyyy HH:mm' }}</p>
-            <p *ngIf="item.responsavel">Responsável: {{ item.responsavel }}</p>
-            <p>Respostas gravadas: {{ item.respostas.length }}</p>
-            <p *ngIf="item.equipamentoTag">Equipamento: {{ item.equipamentoTag }}</p>
-            <p *ngIf="item.possuiAssinatura || item.registradaOffline" class="marcas-historico">
-              <span *ngIf="item.possuiAssinatura">✍️ Assinada</span>
-              <span *ngIf="item.registradaOffline">📴 Feita sem internet<span *ngIf="item.recebidaEm"> · recebida em {{ item.recebidaEm | date:'dd/MM/yyyy HH:mm' }}</span></span>
-            </p>
-          </ion-label>
-          <ion-buttons slot="end">
-            <ion-button fill="outline" size="small" color="primary" (click)="imprimirInspecaoDoHistorico(item)">
-              <ion-icon slot="start" name="print-outline"></ion-icon>
-              Imprimir
-            </ion-button>
-            <ion-button fill="outline" size="small" color="medium" (click)="restaurarInspecaoDoHistorico(item)">
-              Carregar
-            </ion-button>
-          </ion-buttons>
-        </ion-item>
-      </ion-list>
-      <div *ngIf="historicoInspecoes.length > 0 && historicoFiltrado.length === 0" class="ion-text-center ion-padding">
-        <p>Nenhuma inspeção encontrada para essa pesquisa.</p>
-      </div>
+      @if (historicoInspecoes.length > 0) {
+        <ion-list>
+          @for (item of historicoFiltrado; track item) {
+            <ion-item>
+              <ion-label>
+                <h2><strong>[{{ item.codigoChecklist }}]</strong> {{ item.descricao }}</h2>
+                <p>Data: {{ item.dataExecucao | date:'dd/MM/yyyy HH:mm' }}</p>
+                @if (item.responsavel) {
+                  <p>Responsável: {{ item.responsavel }}</p>
+                }
+                <p>Respostas gravadas: {{ item.respostas.length }}</p>
+                @if (item.equipamentoTag) {
+                  <p>Equipamento: {{ item.equipamentoTag }}</p>
+                }
+                @if (item.possuiAssinatura || item.registradaOffline) {
+                  <p class="marcas-historico">
+                    @if (item.possuiAssinatura) {
+                      <span>✍️ Assinada</span>
+                    }
+                    @if (item.registradaOffline) {
+                      <span>📴 Feita sem internet@if (item.recebidaEm) {
+                        <span> · recebida em {{ item.recebidaEm | date:'dd/MM/yyyy HH:mm' }}</span>
+                      }</span>
+                    }
+                  </p>
+                }
+              </ion-label>
+              <ion-buttons slot="end">
+                <ion-button fill="outline" size="small" color="primary" (click)="imprimirInspecaoDoHistorico(item)">
+                  <ion-icon slot="start" name="print-outline"></ion-icon>
+                  Imprimir
+                </ion-button>
+                <ion-button fill="outline" size="small" color="medium" (click)="restaurarInspecaoDoHistorico(item)">
+                  Carregar
+                </ion-button>
+              </ion-buttons>
+            </ion-item>
+          }
+        </ion-list>
+      }
+      @if (historicoInspecoes.length > 0 && historicoFiltrado.length === 0) {
+        <div class="ion-text-center ion-padding">
+          <p>Nenhuma inspeção encontrada para essa pesquisa.</p>
+        </div>
+      }
     </ion-content>
   </ng-template>
 </ion-modal>
@@ -336,9 +404,11 @@
       </ion-toolbar>
     </ion-header>
     <ion-content class="ion-padding">
-      <p *ngIf="checklistAtual && itemOsSelecionado">
-        Checklist {{ checklistAtual.codigo }} · item {{ itemOsSelecionado.item }} · {{ checklistAtual.setor || 'Área não definida' }}
-      </p>
+      @if (checklistAtual && itemOsSelecionado) {
+        <p>
+          Checklist {{ checklistAtual.codigo }} · item {{ itemOsSelecionado.item }} · {{ checklistAtual.setor || 'Área não definida' }}
+        </p>
+      }
       <ion-note color="medium">
         Selecione o responsável e descreva o ajuste. A OS será criada ao confirmar. O envio de e-mail e WhatsApp depende da configuração da integração de notificações.
       </ion-note>
@@ -347,9 +417,11 @@
           <ion-item>
             <ion-label position="stacked">Gestor responsável</ion-label>
             <ion-select formControlName="gestorId" interface="popover" placeholder="Selecione o gestor">
-              <ion-select-option *ngFor="let gestor of gestoresDaArea" [value]="gestor.id">
-                {{ gestor.nome }} · {{ gestor.email }} · {{ gestor.whatsapp }}
-              </ion-select-option>
+              @for (gestor of gestoresDaArea; track gestor) {
+                <ion-select-option [value]="gestor.id">
+                  {{ gestor.nome }} · {{ gestor.email }} · {{ gestor.whatsapp }}
+                </ion-select-option>
+              }
             </ion-select>
           </ion-item>
           <ion-item>
@@ -364,7 +436,9 @@
             <ion-label position="stacked">Criticidade</ion-label>
             <ion-select formControlName="criticidade" interface="popover" placeholder="Não definida">
               <ion-select-option value="">Não definida</ion-select-option>
-              <ion-select-option *ngFor="let nivel of criticidades" [value]="nivel.valor">{{ nivel.rotulo }}</ion-select-option>
+              @for (nivel of criticidades; track nivel) {
+                <ion-select-option [value]="nivel.valor">{{ nivel.rotulo }}</ion-select-option>
+              }
             </ion-select>
             <ion-note slot="helper">{{ prazoPrevistoOs }}</ion-note>
           </ion-item>
@@ -376,12 +450,14 @@
               <input type="file" accept="image/*" capture="environment" (change)="selecionarFotoNaoConformidade($event)">
             </label>
           </ion-item>
-          <div *ngIf="urlPreviaFoto" class="photo-preview">
-            <img [src]="urlPreviaFoto" alt="Foto da não conformidade">
-            <ion-button fill="clear" color="danger" size="small" type="button" (click)="limparFotoNaoConformidade()">
-              Remover foto
-            </ion-button>
-          </div>
+          @if (urlPreviaFoto) {
+            <div class="photo-preview">
+              <img [src]="urlPreviaFoto" alt="Foto da não conformidade">
+              <ion-button fill="clear" color="danger" size="small" type="button" (click)="limparFotoNaoConformidade()">
+                Remover foto
+              </ion-button>
+            </div>
+          }
         </ion-list>
         <ion-button expand="block" type="submit" [disabled]="solicitacaoOsForm.invalid">
           Gerar OS automaticamente

@@ -5,9 +5,11 @@
     </ion-buttons>
     <ion-title>Gestores por área</ion-title>
     <ion-buttons slot="end">
-      <ion-button *ngIf="podeCriarGestor" aria-label="Adicionar gestor" (click)="abrirNovoGestor()">
-        <ion-icon slot="icon-only" name="add-outline"></ion-icon>
-      </ion-button>
+      @if (podeCriarGestor) {
+        <ion-button aria-label="Adicionar gestor" (click)="abrirNovoGestor()">
+          <ion-icon slot="icon-only" name="add-outline"></ion-icon>
+        </ion-button>
+      }
     </ion-buttons>
   </ion-toolbar>
 </ion-header>
@@ -25,36 +27,43 @@
     </ion-item>
   }
 
-  <ion-list *ngIf="gestores.length; else listaVazia">
-    <ion-item *ngFor="let gestor of gestores">
-      <ion-icon slot="start" name="person-outline" aria-hidden="true"></ion-icon>
-      <ion-label>
-        <h2>{{ gestor.nome }}</h2>
-        <p>{{ gestor.area }}</p>
-        <p>{{ gestor.email }}</p>
-        <p>{{ gestor.whatsapp }}</p>
-        <ion-badge [color]="gestor.ativo ? 'success' : 'medium'">
-          {{ gestor.ativo ? 'Ativo' : 'Inativo' }}
-        </ion-badge>
-      </ion-label>
-      <ion-buttons slot="end">
-        <ion-button *ngIf="podeEditarGestor" [attr.aria-label]="'Editar ' + gestor.nome" (click)="abrirEdicao(gestor)">
-          <ion-icon slot="icon-only" name="create-outline"></ion-icon>
-        </ion-button>
-        <ion-button *ngIf="podeExcluirGestor" color="danger" [attr.aria-label]="'Excluir ' + gestor.nome" (click)="excluirGestor(gestor)">
-          <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
-        </ion-button>
-      </ion-buttons>
-    </ion-item>
-  </ion-list>
-
-  <ng-template #listaVazia>
+  @if (gestores.length) {
+    <ion-list>
+      @for (gestor of gestores; track gestor) {
+        <ion-item>
+          <ion-icon slot="start" name="person-outline" aria-hidden="true"></ion-icon>
+          <ion-label>
+            <h2>{{ gestor.nome }}</h2>
+            <p>{{ gestor.area }}</p>
+            <p>{{ gestor.email }}</p>
+            <p>{{ gestor.whatsapp }}</p>
+            <ion-badge [color]="gestor.ativo ? 'success' : 'medium'">
+              {{ gestor.ativo ? 'Ativo' : 'Inativo' }}
+            </ion-badge>
+          </ion-label>
+          <ion-buttons slot="end">
+            @if (podeEditarGestor) {
+              <ion-button [attr.aria-label]="'Editar ' + gestor.nome" (click)="abrirEdicao(gestor)">
+                <ion-icon slot="icon-only" name="create-outline"></ion-icon>
+              </ion-button>
+            }
+            @if (podeExcluirGestor) {
+              <ion-button color="danger" [attr.aria-label]="'Excluir ' + gestor.nome" (click)="excluirGestor(gestor)">
+                <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+              </ion-button>
+            }
+          </ion-buttons>
+        </ion-item>
+      }
+    </ion-list>
+  } @else {
     @if (!carregando && !erroCarregamento) {
       <ion-item lines="none">
         <ion-label class="ion-text-center">Nenhum gestor cadastrado.</ion-label>
       </ion-item>
     }
-  </ng-template>
+  }
+
 
   <ion-modal [isOpen]="isModalOpen" (didDismiss)="fecharModal()">
     <ng-template>

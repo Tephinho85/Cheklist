@@ -5,54 +5,69 @@
     </ion-buttons>
     <ion-title>Usuários</ion-title>
     <ion-buttons slot="end">
-      <ion-button *ngIf="podeCriarUsuario" aria-label="Adicionar usuário" (click)="abrirModalAdicionar()">
-        <ion-icon slot="icon-only" name="add-outline"></ion-icon>
-      </ion-button>
+      @if (podeCriarUsuario) {
+        <ion-button aria-label="Adicionar usuário" (click)="abrirModalAdicionar()">
+          <ion-icon slot="icon-only" name="add-outline"></ion-icon>
+        </ion-button>
+      }
     </ion-buttons>
   </ion-toolbar>
 </ion-header>
 
 <ion-content [fullscreen]="true">
-  <ion-item *ngIf="erroCarregamento" color="danger" lines="none">
-    <ion-label>{{ erroCarregamento }}</ion-label>
-  </ion-item>
-
-  <ion-list *ngIf="utilizadores.length > 0; else semUtilizadores">
-    <ion-item *ngFor="let user of utilizadores" lines="full">
-      <ion-icon slot="start" name="person-outline" aria-hidden="true"></ion-icon>
-      <ion-label>
-        <h2>{{ user.nome }}</h2>
-        <p>{{ user.login }} · {{ user.setor }} · {{ user.perfil }} · {{ user.nivelAcesso }}</p>
-        <p *ngIf="user.setoresAdicionais.length">Também atua em: {{ user.setoresAdicionais.join(', ') }}</p>
-        <p>{{ user.podeAssinar ? 'Pode assinar' : 'Não pode assinar' }}</p>
-        <ion-badge [color]="user.ativo ? 'success' : 'medium'">
-          {{ user.ativo ? 'Ativo' : 'Inativo' }}
-        </ion-badge>
-      </ion-label>
-      <ion-buttons slot="end">
-        <ion-button *ngIf="podeEditarUsuario" [attr.aria-label]="'Editar ' + user.nome" (click)="abrirModalEditar(user)">
-          <ion-icon slot="icon-only" name="create-outline"></ion-icon>
-        </ion-button>
-        <ion-button *ngIf="podeEditarUsuario && user.id !== usuarioLogadoId"
-          [attr.aria-label]="(user.ativo ? 'Inativar ' : 'Ativar ') + user.nome"
-          (click)="alternarStatus(user)">
-          <ion-icon slot="icon-only" name="power-outline"></ion-icon>
-        </ion-button>
-        <ion-button *ngIf="podeExcluirUsuario && user.id !== usuarioLogadoId" color="danger"
-          [attr.aria-label]="'Excluir ' + user.nome" (click)="excluirUsuario(user)">
-          <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
-        </ion-button>
-      </ion-buttons>
+  @if (erroCarregamento) {
+    <ion-item color="danger" lines="none">
+      <ion-label>{{ erroCarregamento }}</ion-label>
     </ion-item>
-  </ion-list>
+  }
 
-  <ng-template #semUtilizadores>
+  @if (utilizadores.length > 0) {
+    <ion-list>
+      @for (user of utilizadores; track user) {
+        <ion-item lines="full">
+          <ion-icon slot="start" name="person-outline" aria-hidden="true"></ion-icon>
+          <ion-label>
+            <h2>{{ user.nome }}</h2>
+            <p>{{ user.login }} · {{ user.setor }} · {{ user.perfil }} · {{ user.nivelAcesso }}</p>
+            @if (user.setoresAdicionais.length) {
+              <p>Também atua em: {{ user.setoresAdicionais.join(', ') }}</p>
+            }
+            <p>{{ user.podeAssinar ? 'Pode assinar' : 'Não pode assinar' }}</p>
+            <ion-badge [color]="user.ativo ? 'success' : 'medium'">
+              {{ user.ativo ? 'Ativo' : 'Inativo' }}
+            </ion-badge>
+          </ion-label>
+          <ion-buttons slot="end">
+            @if (podeEditarUsuario) {
+              <ion-button [attr.aria-label]="'Editar ' + user.nome" (click)="abrirModalEditar(user)">
+                <ion-icon slot="icon-only" name="create-outline"></ion-icon>
+              </ion-button>
+            }
+            @if (podeEditarUsuario && user.id !== usuarioLogadoId) {
+              <ion-button
+                [attr.aria-label]="(user.ativo ? 'Inativar ' : 'Ativar ') + user.nome"
+                (click)="alternarStatus(user)">
+                <ion-icon slot="icon-only" name="power-outline"></ion-icon>
+              </ion-button>
+            }
+            @if (podeExcluirUsuario && user.id !== usuarioLogadoId) {
+              <ion-button color="danger"
+                [attr.aria-label]="'Excluir ' + user.nome" (click)="excluirUsuario(user)">
+                <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+              </ion-button>
+            }
+          </ion-buttons>
+        </ion-item>
+      }
+    </ion-list>
+  } @else {
     <ion-item lines="none">
       <ion-label class="ion-text-center">
         {{ erroCarregamento || 'Nenhum usuário cadastrado.' }}
       </ion-label>
     </ion-item>
-  </ng-template>
+  }
+
 
   <ion-modal [isOpen]="isModalOpen" (didDismiss)="fecharModal()">
     <ng-template>
@@ -122,18 +137,20 @@
             <ion-item>
               <ion-label>Ativo</ion-label>
               <ion-toggle formControlName="ativo" slot="end"
-                [disabled]="isEditing && currentUserId === usuarioLogadoId"></ion-toggle>
+              [disabled]="isEditing && currentUserId === usuarioLogadoId"></ion-toggle>
             </ion-item>
           </ion-list>
 
           <section class="ion-padding">
             <h2>Acesso às telas</h2>
-            <ion-item *ngFor="let acesso of acessosTelas" lines="none">
-              <ion-checkbox [checked]="permissaoSelecionada(acesso.chave)"
-                (ionChange)="alterarPermissao(acesso.chave, $event)">
-                {{ acesso.rotulo }}
-              </ion-checkbox>
-            </ion-item>
+            @for (acesso of acessosTelas; track acesso) {
+              <ion-item lines="none">
+                <ion-checkbox [checked]="permissaoSelecionada(acesso.chave)"
+                  (ionChange)="alterarPermissao(acesso.chave, $event)">
+                  {{ acesso.rotulo }}
+                </ion-checkbox>
+              </ion-item>
+            }
 
             <h2>Permissões para editar e excluir</h2>
             <p>As permissões abaixo são independentes para cada tipo de cadastro. O Dashboard permanece somente para visualização.</p>
@@ -142,17 +159,19 @@
               <strong>Editar</strong>
               <strong>Excluir</strong>
             </div>
-            <div class="permission-row" *ngFor="let permissao of permissoesCadastro">
-              <ion-label>{{ permissao.grupo }}</ion-label>
-              <ion-checkbox [attr.aria-label]="'Permitir editar ' + permissao.grupo"
-                [checked]="permissaoSelecionada(permissao.editar)"
-                (ionChange)="alterarPermissao(permissao.editar, $event)">
-              </ion-checkbox>
-              <ion-checkbox [attr.aria-label]="'Permitir excluir ' + permissao.grupo"
-                [checked]="permissaoSelecionada(permissao.excluir)"
-                (ionChange)="alterarPermissao(permissao.excluir, $event)">
-              </ion-checkbox>
-            </div>
+            @for (permissao of permissoesCadastro; track permissao) {
+              <div class="permission-row">
+                <ion-label>{{ permissao.grupo }}</ion-label>
+                <ion-checkbox [attr.aria-label]="'Permitir editar ' + permissao.grupo"
+                  [checked]="permissaoSelecionada(permissao.editar)"
+                  (ionChange)="alterarPermissao(permissao.editar, $event)">
+                </ion-checkbox>
+                <ion-checkbox [attr.aria-label]="'Permitir excluir ' + permissao.grupo"
+                  [checked]="permissaoSelecionada(permissao.excluir)"
+                  (ionChange)="alterarPermissao(permissao.excluir, $event)">
+                </ion-checkbox>
+              </div>
+            }
           </section>
 
           <div class="ion-padding">

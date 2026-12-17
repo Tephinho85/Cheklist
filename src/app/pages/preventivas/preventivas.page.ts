@@ -1,5 +1,4 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
   AlertController, IonBadge, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonInput, IonItem,
@@ -27,10 +26,30 @@ type FiltroPlano = 'TODOS' | 'ATENCAO' | 'INATIVOS';
   styleUrls: ['./preventivas.page.scss'],
   standalone: true,
   imports: [
-    CommonModule, ReactiveFormsModule, UppercaseInputDirective,
-    IonBadge, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList,
-    IonMenuButton, IonModal, IonNote, IonSearchbar, IonSegment, IonSegmentButton, IonSelect, IonSelectOption,
-    IonTextarea, IonTitle, IonToggle, IonToolbar
+    ReactiveFormsModule,
+    UppercaseInputDirective,
+    IonBadge,
+    IonButton,
+    IonButtons,
+    IonContent,
+    IonHeader,
+    IonIcon,
+    IonInput,
+    IonItem,
+    IonLabel,
+    IonList,
+    IonMenuButton,
+    IonModal,
+    IonNote,
+    IonSearchbar,
+    IonSegment,
+    IonSegmentButton,
+    IonSelect,
+    IonSelectOption,
+    IonTextarea,
+    IonTitle,
+    IonToggle,
+    IonToolbar
   ]
 })
 export class PreventivasPage implements OnInit {

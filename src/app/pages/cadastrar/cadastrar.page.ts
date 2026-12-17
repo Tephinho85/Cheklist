@@ -1,5 +1,4 @@
 import { Component, OnInit, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { AbstractControl, FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
@@ -24,10 +23,27 @@ import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
   styleUrls: ['./cadastrar.page.scss'],
   standalone: true,
   imports: [
-    CommonModule, ReactiveFormsModule, UppercaseInputDirective, IonButton, IonButtons, IonCheckbox,
-    IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonItem, IonLabel,
-    IonList, IonMenuButton, IonModal, IonNote, IonSearchbar, IonSelect, IonSelectOption,
-    IonTitle, IonToolbar
+    ReactiveFormsModule,
+    UppercaseInputDirective,
+    IonButton,
+    IonButtons,
+    IonCheckbox,
+    IonContent,
+    IonFooter,
+    IonHeader,
+    IonIcon,
+    IonInput,
+    IonItem,
+    IonLabel,
+    IonList,
+    IonMenuButton,
+    IonModal,
+    IonNote,
+    IonSearchbar,
+    IonSelect,
+    IonSelectOption,
+    IonTitle,
+    IonToolbar
   ]
 })
 export class CadastrarPage implements OnInit {

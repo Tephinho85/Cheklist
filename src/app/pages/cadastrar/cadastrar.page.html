@@ -1,5 +1,5 @@
 <form [formGroup]="novoChecklistForm" (ngSubmit)="salvarNovoChecklist()" class="page-container">
-  
+
   <ion-header class="ion-no-border header-inspecao">
     <ion-toolbar color="primary">
       <ion-buttons slot="start">
@@ -17,10 +17,12 @@
           <ion-icon slot="start" name="print-outline"></ion-icon>
           <span class="btn-text">Imprimir</span>
         </ion-button>
-        <ion-button *ngIf="modoEdicao && podeCriarChecklist" fill="clear" (click)="limparParaNovoCadastro()" title="Novo Formulário" aria-label="Novo">
-          <ion-icon slot="start" name="add-circle-outline"></ion-icon>
-          <span class="btn-text">Novo</span>
-        </ion-button>
+        @if (modoEdicao && podeCriarChecklist) {
+          <ion-button fill="clear" (click)="limparParaNovoCadastro()" title="Novo Formulário" aria-label="Novo">
+            <ion-icon slot="start" name="add-circle-outline"></ion-icon>
+            <span class="btn-text">Novo</span>
+          </ion-button>
+        }
       </ion-buttons>
     </ion-toolbar>
 
@@ -33,13 +35,13 @@
   </ion-header>
 
   <ion-content class="dark-content ion-padding">
-    
+
     <div class="custom-select-card mb-12">
-      <ion-input 
-        label="Código" 
-        label-placement="stacked" 
-        type="text" 
-        placeholder="Ex: 000002" 
+      <ion-input
+        label="Código"
+        label-placement="stacked"
+        type="text"
+        placeholder="Ex: 000002"
         appUppercase
         [disabled]="modoEdicao"
         formControlName="codigo">
@@ -47,22 +49,22 @@
     </div>
 
     <div class="custom-select-card mb-12">
-      <ion-input 
-        label="Descrição" 
-        label-placement="stacked" 
-        type="text" 
-        placeholder="Ex: Checklist Diário" 
+      <ion-input
+        label="Descrição"
+        label-placement="stacked"
+        type="text"
+        placeholder="Ex: Checklist Diário"
         appUppercase
         formControlName="descricao">
       </ion-input>
     </div>
 
     <div class="custom-select-card mb-24">
-      <ion-input 
-        label="Revisão" 
-        label-placement="stacked" 
-        type="text" 
-        placeholder="Ex: 02-10-2026" 
+      <ion-input
+        label="Revisão"
+        label-placement="stacked"
+        type="text"
+        placeholder="Ex: 02-10-2026"
         appUppercase
         formControlName="revisao">
       </ion-input>
@@ -116,7 +118,7 @@
     <div formArrayName="itens">
       @for (itemForm of itensArray.controls; track $index) {
         <div [formGroupName]="$index" class="question-container mb-16">
-          
+
           <div class="flex-between mb-12">
             <span class="question-number">
               Item #{{ $index + 1 }}
@@ -128,28 +130,28 @@
           </div>
 
           <div class="flex-gap-8 mb-12">
-            <ion-input 
-              type="text" 
-              placeholder="ID (Ex: 1.1)" 
+            <ion-input
+              type="text"
+              placeholder="ID (Ex: 1.1)"
               appUppercase
-              formControlName="item" 
+              formControlName="item"
               class="custom-input input-id">
             </ion-input>
 
-            <ion-input 
-              type="text" 
-              placeholder="Descrição ou Pergunta" 
+            <ion-input
+              type="text"
+              placeholder="Descrição ou Pergunta"
               appUppercase
-              formControlName="descricao" 
+              formControlName="descricao"
               class="custom-input flex-1">
             </ion-input>
           </div>
 
           <div class="input-row mb-12">
-            <ion-select 
-              placeholder="Selecione o tipo de resposta" 
-              formControlName="tipoResposta" 
-              interface="popover" 
+            <ion-select
+              placeholder="Selecione o tipo de resposta"
+              formControlName="tipoResposta"
+              interface="popover"
               class="custom-select">
               <ion-select-option value="">Apenas Título de Seção (Sem Pergunta / Sem Campo Obs)</ion-select-option>
               <ion-select-option value="Selecao">Combobox (Status Seleção)</ion-select-option>
@@ -161,9 +163,9 @@
 
           @if (itemForm.get('tipoResposta')?.value === 'Selecao' || itemForm.get('tipoResposta')?.value === 'Radio') {
             <div class="input-row mb-12">
-              <ion-input 
-                type="text" 
-                placeholder="Opções divididas por vírgula (Ex: Conforme,Não Conforme)" 
+              <ion-input
+                type="text"
+                placeholder="Opções divididas por vírgula (Ex: Conforme,Não Conforme)"
                 appUppercase
                 formControlName="opcoesTexto">
               </ion-input>
@@ -188,11 +190,11 @@
           @if (itemForm.get('tipoResposta')?.value === 'Numero') {
             <div class="limites mb-12">
               <ion-input type="number" inputmode="decimal" label="Mínimo" label-placement="stacked"
-                formControlName="limiteMinimo" placeholder="Sem mínimo"></ion-input>
+              formControlName="limiteMinimo" placeholder="Sem mínimo"></ion-input>
               <ion-input type="number" inputmode="decimal" label="Máximo" label-placement="stacked"
-                formControlName="limiteMaximo" placeholder="Sem máximo"></ion-input>
+              formControlName="limiteMaximo" placeholder="Sem máximo"></ion-input>
               <ion-input appUppercase label="Unidade" label-placement="stacked"
-                formControlName="unidade" placeholder="Ex.: PSI, °C"></ion-input>
+              formControlName="unidade" placeholder="Ex.: PSI, °C"></ion-input>
             </div>
             <p class="dica mb-12">Valor fora da faixa conta como não conforme e abre OS.</p>
           }
@@ -236,10 +238,10 @@
   </ion-content>
 
   <ion-footer class="ion-no-border footer-action">
-    <ion-button 
-      expand="block" 
-      type="submit" 
-      [color]="modoEdicao ? 'warning' : 'primary'" 
+    <ion-button
+      expand="block"
+      type="submit"
+      [color]="modoEdicao ? 'warning' : 'primary'"
       [disabled]="modoEdicao ? !podeEditarChecklist : !podeCriarChecklist"
       class="btn-save-finish">
       <ion-icon slot="start" name="save-outline"></ion-icon>
@@ -269,25 +271,35 @@
       </ion-toolbar>
     </ion-header>
     <ion-content>
-      <ion-list *ngIf="checklistsFiltrados.length > 0">
-        <ion-item *ngFor="let cl of checklistsFiltrados">
-          <ion-label>
-            <h2><strong>[{{ cl.codigo }}]</strong> - {{ cl.descricao }}</h2>
-            <p>Área: {{ cl.setor }} · Revisão: {{ cl.revisao }} · Meta: {{ cl.metaInspecoesMensais || 0 }}/mês</p>
-          </ion-label>
-          <ion-buttons slot="end">
-            <ion-button *ngIf="podeEditarChecklist" [attr.aria-label]="'Editar checklist ' + cl.codigo" (click)="selecionarChecklistParaEdicao(cl)">
-              <ion-icon slot="icon-only" name="create-outline"></ion-icon>
-            </ion-button>
-            <ion-button *ngIf="podeExcluirChecklist" color="danger" [attr.aria-label]="'Excluir checklist ' + cl.codigo" (click)="excluirChecklist(cl)">
-              <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
-            </ion-button>
-          </ion-buttons>
-        </ion-item>
-      </ion-list>
-      <div *ngIf="checklistsFiltrados.length === 0" class="ion-text-center ion-padding">
-        <p>Nenhum checklist encontrado.</p>
-      </div>
+      @if (checklistsFiltrados.length > 0) {
+        <ion-list>
+          @for (cl of checklistsFiltrados; track cl) {
+            <ion-item>
+              <ion-label>
+                <h2><strong>[{{ cl.codigo }}]</strong> - {{ cl.descricao }}</h2>
+                <p>Área: {{ cl.setor }} · Revisão: {{ cl.revisao }} · Meta: {{ cl.metaInspecoesMensais || 0 }}/mês</p>
+              </ion-label>
+              <ion-buttons slot="end">
+                @if (podeEditarChecklist) {
+                  <ion-button [attr.aria-label]="'Editar checklist ' + cl.codigo" (click)="selecionarChecklistParaEdicao(cl)">
+                    <ion-icon slot="icon-only" name="create-outline"></ion-icon>
+                  </ion-button>
+                }
+                @if (podeExcluirChecklist) {
+                  <ion-button color="danger" [attr.aria-label]="'Excluir checklist ' + cl.codigo" (click)="excluirChecklist(cl)">
+                    <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+                  </ion-button>
+                }
+              </ion-buttons>
+            </ion-item>
+          }
+        </ion-list>
+      }
+      @if (checklistsFiltrados.length === 0) {
+        <div class="ion-text-center ion-padding">
+          <p>Nenhum checklist encontrado.</p>
+        </div>
+      }
     </ion-content>
   </ng-template>
 </ion-modal>

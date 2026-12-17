@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom, retry, throwError, timeout, timer } from 'rxjs';
 import { UserProfile, SectorType } from '../models/user.model';
@@ -23,10 +23,10 @@ function servidorAindaIniciando(error: any): boolean {
   providedIn: 'root'
 })
 export class AuthService {
+  private http = inject(HttpClient);
+
   private apiUrl = `${environment.apiBaseUrl}/auth`;
   private usuarioLogado: UserProfile | null = null;
-
-  constructor(private http: HttpClient) {}
 
   /**
    * Acorda a API em segundo plano (ao abrir a tela de login), para que ela já esteja
