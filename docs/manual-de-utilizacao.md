@@ -1,7 +1,7 @@
 # Manual de Utilização — Checklist Digital
 
 Inspeções, Ordens de Serviço, equipamentos e manutenção.  
-Painel Industrial · versão do aplicativo **v01.05.03-2026** · edição de dezembro de 2026
+Painel Industrial · versão do aplicativo **v01.05.04-2026** · edição de dezembro de 2026
 
 > Este arquivo é gerado automaticamente por `docs/gerar_manual.py`, junto com o PDF. Para alterar o conteúdo, edite o script e rode `python docs/gerar_manual.py`.
 
@@ -81,8 +81,8 @@ O Checklist Digital tem as mesmas telas e os mesmos dados em qualquer forma de u
 
 | Forma de uso | Arquivo de instalação | Requisitos |
 | --- | --- | --- |
-| **Celular ou tablet Android** | Checklist-Digital-v01.05.03-2026.apk | Android 7.0 ou mais recente. Câmera para ler o QR dos equipamentos e tirar fotos. |
-| **Computador Windows** | Checklist-Digital-Setup-1.5.3.exe | Windows 10 ou 11 (64 bits) com internet. |
+| **Celular ou tablet Android** | Checklist-Digital-v01.05.04-2026.apk | Android 7.0 ou mais recente. Câmera para ler o QR dos equipamentos e tirar fotos. |
+| **Computador Windows** | Checklist-Digital-Setup-1.5.4.exe | Windows 10 ou 11 (64 bits) com internet. |
 | **Navegador** | Não precisa instalar. | Link fornecido pela empresa (Chrome ou Edge recomendados). |
 
 Os arquivos de instalação são distribuídos pela TI ou pelo responsável pelo sistema (por e-mail, pasta compartilhada, Drive ou mensagem). Instale apenas arquivos recebidos por esses canais oficiais.
@@ -95,7 +95,7 @@ Os arquivos de instalação são distribuídos pela TI ou pelo responsável pelo
 
 Como o aplicativo é da empresa e não está na Play Store, a instalação é feita pelo arquivo **.apk**. Na primeira vez, o Android pede uma autorização extra. Isso é normal.
 
-1. Abra no celular a mensagem, o e-mail ou a pasta onde está o arquivo **Checklist-Digital-v01.05.03-2026.apk** e toque nele para baixar.
+1. Abra no celular a mensagem, o e-mail ou a pasta onde está o arquivo **Checklist-Digital-v01.05.04-2026.apk** e toque nele para baixar.
 2. Quando o download terminar, toque em **Abrir** (ou abra o arquivo pelo app **Arquivos**, na pasta **Downloads**).
 3. Se aparecer o aviso *“Por segurança, seu telefone não tem permissão para instalar apps desconhecidos desta fonte”*, toque em **Configurações**, ligue a opção **Permitir desta fonte** e volte com a seta do celular.
 4. Toque em **Instalar**.
@@ -113,7 +113,7 @@ Como o aplicativo é da empresa e não está na Play Store, a instalação é fe
 
 ### 3.4 Instalar no computador Windows
 
-1. Copie o arquivo **Checklist-Digital-Setup-1.5.3.exe** para o computador (por exemplo, para a pasta **Downloads**) e dê dois cliques nele.
+1. Copie o arquivo **Checklist-Digital-Setup-1.5.4.exe** para o computador (por exemplo, para a pasta **Downloads**) e dê dois cliques nele.
 2. Se aparecer a tela azul *“O Windows protegeu o computador”*, clique em **Mais informações** e depois em **Executar assim mesmo**. O aviso aparece porque o instalador é interno da empresa.
 3. Se o instalador perguntar para quem instalar, escolha **Somente para mim**. Assim não é preciso senha de administrador.
 4. Confirme a pasta de instalação (a sugerida pode ser mantida) e clique em **Instalar**.
@@ -198,6 +198,8 @@ Toque no botão de **menu** (três linhas, no canto superior esquerdo) para abri
 | **Indicadores de Manutenção** | Ver OS, MTTR, MTBF, disponibilidade e preventivas atrasadas. |
 
 O menu mostra todas as telas para todos. Se você abrir uma tela para a qual não tem permissão, ela aparecerá vazia ou com uma mensagem de permissão, e os botões de adicionar, editar ou excluir não serão exibidos.
+
+No celular Android, o botão **voltar** fecha a janela ou o menu que estiver aberto e retorna à tela anterior. Nas telas abertas pelo menu, o primeiro toque mostra *“Toque em voltar novamente para sair do aplicativo.”*; tocar de novo em até 2 segundos fecha o aplicativo.
 
 ## 6. Gerenciar usuários
 
