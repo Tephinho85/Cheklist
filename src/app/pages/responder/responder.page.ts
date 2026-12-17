@@ -76,6 +76,11 @@ export class ResponderPage implements OnInit {
   private storageService = inject(ChecklistStorageService);
   private gestorOsStorage = inject(GestorOsStorageService);
   readonly authService = inject(AuthService);
+
+  // Clonar cria uma ficha nova (cadastro); editar e excluir mexem na ficha escolhida.
+  get podeClonarChecklist(): boolean { return this.authService.temPermissao('CADASTRAR_CHECKLIST'); }
+  get podeEditarChecklist(): boolean { return this.authService.temPermissao('EDITAR_CHECKLIST'); }
+  get podeExcluirChecklist(): boolean { return this.authService.temPermissao('EXCLUIR_CHECKLIST'); }
   private setorService = inject(SetorService);
   private photoStorage = inject(OsPhotoStorageService);
   private equipamentoService = inject(EquipamentoService);
@@ -404,7 +409,7 @@ export class ResponderPage implements OnInit {
   }
 
   async confirmarExclusaoChecklist() {
-    if (!this.checklistAtual) return;
+    if (!this.checklistAtual || !this.podeExcluirChecklist) return;
 
     const alert = await this.alertController.create({
       header: 'Excluir Formulário',
@@ -751,12 +756,12 @@ export class ResponderPage implements OnInit {
   }
   
   editarChecklistAtual() {
-    if (!this.checklistAtual) return;
+    if (!this.checklistAtual || !this.podeEditarChecklist) return;
     this.router.navigate(['/cadastrar'], { queryParams: { codigo: this.checklistAtual.codigo } });
   }  
 
   async clonarChecklistAtual() {
-    if (!this.checklistAtual) return;
+    if (!this.checklistAtual || !this.podeClonarChecklist) return;
 
     const sugestaoCodigo = (this.checklistsCollection.length + 1).toString().padStart(6, '0');
 

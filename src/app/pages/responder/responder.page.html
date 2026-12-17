@@ -55,15 +55,21 @@
       </div>
       <!-- Ações do Checklist -->
       <div class="action-buttons">
-        <ion-button type="button" fill="clear" size="small" color="secondary" (click)="clonarChecklistAtual()" title="Clonar Checklist">
-          <ion-icon slot="icon-only" name="copy-outline"></ion-icon>
-        </ion-button>
-        <ion-button type="button" fill="clear" size="small" color="warning" (click)="editarChecklistAtual()" title="Editar Checklist">
-          <ion-icon slot="icon-only" name="create-outline"></ion-icon>
-        </ion-button>
-        <ion-button type="button" fill="clear" size="small" color="danger" (click)="confirmarExclusaoChecklist()" title="Excluir Checklist">
-          <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
-        </ion-button>
+        @if (podeClonarChecklist) {
+          <ion-button type="button" fill="clear" size="small" color="secondary" (click)="clonarChecklistAtual()" title="Clonar Checklist">
+            <ion-icon slot="icon-only" name="copy-outline"></ion-icon>
+          </ion-button>
+        }
+        @if (podeEditarChecklist) {
+          <ion-button type="button" fill="clear" size="small" color="warning" (click)="editarChecklistAtual()" title="Editar Checklist">
+            <ion-icon slot="icon-only" name="create-outline"></ion-icon>
+          </ion-button>
+        }
+        @if (podeExcluirChecklist) {
+          <ion-button type="button" fill="clear" size="small" color="danger" (click)="confirmarExclusaoChecklist()" title="Excluir Checklist">
+            <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+          </ion-button>
+        }
         <ion-button type="button" fill="clear" size="small" color="tertiary" (click)="imprimirPDF()" title="Imprimir Checklist">
           <ion-icon slot="icon-only" name="print-outline"></ion-icon>
         </ion-button>
