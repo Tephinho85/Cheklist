@@ -1,10 +1,9 @@
 import { Component, OnDestroy, OnInit, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
 
 // Componentes Ionic Standalone
-import { IonContent, IonInput, IonIcon, IonButton, IonSpinner, ToastController } from '@ionic/angular';
+import { IonContent, IonInput, IonIcon, IonButton, IonSpinner, NavController, ToastController } from '@ionic/angular';
 
 // Ícones
 import { addIcons } from 'ionicons';
@@ -38,7 +37,7 @@ const AVISO_SERVIDOR_LENTO_MS = 5_000;
 })
 export class LoginPage implements OnInit, OnDestroy {
   private fb = inject(FormBuilder);
-  private router = inject(Router);
+  private navController = inject(NavController);
   private toastController = inject(ToastController);
   private authService = inject(AuthService);
   private fila = inject(FilaOfflineService);
@@ -75,8 +74,9 @@ export class LoginPage implements OnInit, OnDestroy {
     this.nomeSessaoOffline = this.authService.sessaoSalva()?.nome || '';
   }
 
+  // Entrar abre a tela como raiz: o botão voltar do Android não retorna ao login.
   continuarSemInternet(): void {
-    void this.router.navigate(['/responder']);
+    void this.navController.navigateRoot('/responder');
   }
 
   // Mantém a regra de conversão automática para maiúsculo
@@ -121,7 +121,7 @@ export class LoginPage implements OnInit, OnDestroy {
       }
 
       if (resultado.success) {
-        this.router.navigate(['/cadastrar']);
+        void this.navController.navigateRoot('/cadastrar');
         void this.fila.sincronizar();
 
         const toast = await this.toastController.create({
