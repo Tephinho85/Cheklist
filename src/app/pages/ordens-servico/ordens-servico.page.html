@@ -166,7 +166,7 @@
               <p><strong>Status:</strong> {{ rotuloStatus(os.status) }}</p>
               <p><strong>Prazo:</strong> {{ os.prazoCorrecao ? formatarPrazo(os.prazoCorrecao) : 'Aguardando informação do gestor' }}</p>
               @if (os.observacoes) {
-                <p><strong>Observações:</strong><br>{{ os.observacoes }}</p>
+                <p class="os-observacoes"><strong>Observações:</strong><br>{{ observacoesFormatadas(os.observacoes) }}</p>
               }
             </div>
           }
@@ -224,7 +224,7 @@
               }
             </ion-list>
             @if (os.observacoes) {
-              <p><strong>Observações:</strong><br>{{ os.observacoes }}</p>
+              <p class="os-observacoes"><strong>Observações:</strong><br>{{ observacoesFormatadas(os.observacoes) }}</p>
             }
           </section>
         </ion-content>

@@ -22,6 +22,7 @@ import { AuthService } from '../../services/auth.service';
 import { UppercaseInputDirective } from '../../directives/uppercase-input.directive';
 import { normalizarTextoMaiusculo } from '../../utils/text-normalization';
 import { ehFalhaDeConexao } from '../../utils/offline';
+import { formatarObservacoesOs } from '../../utils/observacoes-os';
 import { EquipamentoService } from '../../services/equipamento.service';
 import { Equipamento } from '../../models/equipamento.model';
 
@@ -480,7 +481,9 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
         : `Checklist ${this.escaparHtml(solicitacao.codigoChecklist)} · Revisão ${this.escaparHtml(solicitacao.revisaoChecklist || '-')} · Item ${this.escaparHtml(solicitacao.item)}`;
       const identificacao = avulsa
         ? [
-          this.campoImpressao('Origem', 'OS avulsa (corretiva)'),
+          this.campoImpressao('Origem', solicitacao.origem === 'PREVENTIVA'
+            ? 'OS preventiva (plano de manutenção)'
+            : 'OS avulsa (corretiva)'),
           this.campoImpressao('Área responsável', solicitacao.area),
           this.campoImpressao('Local / equipamento', solicitacao.local),
           this.campoImpressao('Criticidade', rotuloCriticidade(solicitacao.criticidade)),
@@ -568,7 +571,7 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
             </div>
 
             <h2>Observações</h2>
-            <p class="description">${this.escaparHtml(solicitacao.observacoes || 'Nenhuma observação registrada.')}</p>
+            <p class="description">${this.escaparHtml(formatarObservacoesOs(solicitacao.observacoes) || 'Nenhuma observação registrada.')}</p>
 
             <h2>Histórico de acompanhamento</h2>
             <table>
@@ -596,6 +599,11 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
       printWindow.close();
       await this.mostrarToast('Não foi possível preparar a impressão da OS.', 'danger');
     }
+  }
+
+  /** Observações com a data legível, para a janela de acompanhamento. */
+  observacoesFormatadas(texto: string | null | undefined): string {
+    return formatarObservacoesOs(texto);
   }
 
   private campoImpressao(rotulo: string, valor: string | null | undefined): string {

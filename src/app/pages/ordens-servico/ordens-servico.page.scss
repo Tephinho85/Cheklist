@@ -25,6 +25,10 @@ ion-item ion-label {
   margin-top: 8px;
 }
 
+.os-observacoes {
+  white-space: pre-line;
+}
+
 .os-email-erro {
   color: var(--ion-color-danger);
   font-size: 0.85rem;
