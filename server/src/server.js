@@ -1120,7 +1120,9 @@ api.get('/service-orders', permitir('ORDENS_SERVICO', 'EDITAR_OS', 'EXCLUIR_OS')
        EXISTS (SELECT 1 FROM service_order_photos photos
                WHERE photos.service_order_id = orders.id AND photos.photo_kind = 'antes') AS has_photo_before,
        EXISTS (SELECT 1 FROM service_order_photos photos
-               WHERE photos.service_order_id = orders.id AND photos.photo_kind = 'depois') AS has_photo_after
+               WHERE photos.service_order_id = orders.id AND photos.photo_kind = 'depois') AS has_photo_after,
+       (SELECT jobs.last_error FROM notification_jobs jobs
+        WHERE jobs.dedupe_key = 'OS_OPENED:' || orders.id::text) AS notification_error
      FROM service_orders orders
      LEFT JOIN assets ON assets.id = orders.asset_id
      ${where}
@@ -1302,11 +1304,12 @@ api.post('/service-orders/:id/notifications/retry', permitir('ORDENS_SERVICO', '
      ON CONFLICT (dedupe_key) DO UPDATE
        SET status = 'PENDING', attempts = 0, next_attempt_at = NOW(),
            processing_started_at = NULL, last_error = NULL, sent_at = NULL
-       WHERE notification_jobs.status NOT IN ('PROCESSING', 'SENT')
+       WHERE notification_jobs.status <> 'PROCESSING'
      RETURNING id`,
     [req.params.id, dedupeKey]
   );
-  if (!rows[0]) return res.status(409).json({ error: 'O envio já foi concluído ou está em processamento.' });
+  // Um e-mail já enviado pode ser reenviado (ex.: o gestor não recebeu); só não durante um envio.
+  if (!rows[0]) return res.status(409).json({ error: 'O e-mail desta OS está sendo enviado agora. Aguarde um instante.' });
 
   await pool.query(
     `UPDATE service_orders

@@ -147,6 +147,8 @@ export interface SolicitacaoOs {
   dataConclusao?: string | null;
   status: StatusSolicitacaoOs;
   notificacaoStatus: 'PENDENTE' | 'ENVIADA' | 'FALHOU';
+  /** Motivo da última falha de envio do e-mail, quando houver. */
+  notificacaoErro?: string | null;
   historico?: AcompanhamentoOs[];
   observacoes?: string;
   fotoAntesId?: string | null;

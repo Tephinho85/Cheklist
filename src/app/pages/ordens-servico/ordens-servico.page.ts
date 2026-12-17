@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   AlertController, IonBadge, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList,
   IonInput, IonMenuButton, IonModal, IonNote, IonSelect, IonSelectOption, IonTextarea, IonTitle,
@@ -53,6 +54,8 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
   fotoNovaOs: File | null = null;
   urlPreviaNovaOs: string | null = null;
   salvandoNovaOs = false;
+  /** OS cujo pedido de reenvio do e-mail ainda está em andamento (evita toques repetidos). */
+  readonly reenviandoEmail = new Set<string>();
   private temporizadorLembretes?: ReturnType<typeof setInterval>;
   private primeiraEntrada = true;
 
@@ -800,19 +803,56 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
     await this.carregarSolicitacoes();
   }
 
-  // Ajustado para aguardar as chamadas do storage da API
   async reenviarNotificacao(solicitacao: SolicitacaoOs): Promise<void> {
+    if (this.reenviandoEmail.has(solicitacao.id)) return;
+    if (solicitacao.notificacaoStatus === 'ENVIADA' && !(await this.confirmarReenvioEmail(solicitacao))) return;
+
+    this.reenviandoEmail.add(solicitacao.id);
+    this.changeDetector.markForCheck();
     try {
       await this.notificationService.reenviarNotificacao(solicitacao.id);
       await this.mostrarToast(
-        'Reenvio do e-mail solicitado. Acompanhe o status da notificação.',
+        `E-mail da ${solicitacao.numero} colocado na fila para ${solicitacao.gestorEmail}. Acompanhe a etiqueta E-mail.`,
         'success'
       );
     } catch (error) {
       console.error('Erro ao reenviar notificação da OS:', error);
-      await this.mostrarToast('Não foi possível solicitar o reenvio do e-mail.', 'danger');
+      const mensagem = error instanceof HttpErrorResponse && typeof error.error?.error === 'string'
+        ? error.error.error
+        : 'Não foi possível solicitar o reenvio do e-mail.';
+      await this.mostrarToast(mensagem, 'danger');
+    } finally {
+      this.reenviandoEmail.delete(solicitacao.id);
     }
     await this.carregarSolicitacoes();
+  }
+
+  /** Traduz os erros técnicos mais comuns do envio de e-mail para uma frase que o usuário entenda. */
+  motivoFalhaEmail(erro: string): string {
+    const texto = erro.toLowerCase();
+    if (texto.includes('certificate has expired')) return 'o certificado do servidor de e-mail está vencido (fale com a TI).';
+    if (texto.includes('timeout') || texto.includes('econnrefused') || texto.includes('enetunreach')) {
+      return 'o servidor de e-mail não respondeu.';
+    }
+    if (texto.includes('wrong version number') || texto.includes('ssl routines')) {
+      return 'a conexão segura com o servidor de e-mail falhou (fale com a TI).';
+    }
+    if (texto.includes('invalid login') || texto.includes('auth')) return 'o usuário ou a senha do e-mail foi recusado.';
+    return erro;
+  }
+
+  private async confirmarReenvioEmail(solicitacao: SolicitacaoOs): Promise<boolean> {
+    const alert = await this.alertController.create({
+      header: 'Reenviar e-mail?',
+      message: `O e-mail da ${solicitacao.numero} já foi enviado para ${solicitacao.gestorEmail}. Deseja enviar de novo?`,
+      buttons: [
+        { text: 'Cancelar', role: 'cancel' },
+        { text: 'Reenviar', role: 'confirm' }
+      ]
+    });
+    await alert.present();
+    const { role } = await alert.onDidDismiss();
+    return role === 'confirm';
   }
 
   async excluirOs(solicitacao: SolicitacaoOs): Promise<void> {

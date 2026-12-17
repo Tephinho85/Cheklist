@@ -769,7 +769,8 @@ bullets([
     "<b>Status</b>: Pendente, Em andamento ou Concluída;",
     "<b>Situação do prazo</b>: veja a tabela 12.4;",
     "<b>Criticidade</b>: Baixa, Média, Alta ou Crítica, quando definida;",
-    "<b>E-mail</b>: PENDENTE (na fila), ENVIADA (entregue ao servidor de e-mail) ou FALHOU.",
+    "<b>E-mail</b>: PENDENTE (na fila), ENVIADA (entregue ao servidor de e-mail) ou FALHOU. Quando o envio "
+    "falha, o motivo aparece logo abaixo das etiquetas (por exemplo, <i>“o servidor de e-mail não respondeu”</i>).",
 ])
 T("Por isso, uma OS concluída mostra a etiqueta <b>Concluída</b> duas vezes: a primeira é o <b>status</b> e a segunda, "
   "a <b>situação do prazo</b>. Não é erro.")
@@ -822,7 +823,9 @@ T("As fotos ficam guardadas no <b>servidor</b>: aparecem em qualquer aparelho e 
 H2("12.6 Imprimir, reenviar e-mail e excluir")
 bullets([
     "<b>Imprimir OS</b>: gera o documento da OS para imprimir ou salvar em PDF.",
-    "<b>Avião de papel</b> (aparece enquanto o e-mail não foi enviado): pede ao servidor uma nova tentativa de envio.",
+    "<b>Reenviar e-mail</b>: coloca o e-mail da OS de novo na fila para o gestor. Use quando a etiqueta mostrar "
+    "FALHOU, ou quando o gestor disser que não recebeu. Se o e-mail já tinha sido enviado, o aplicativo pede "
+    "confirmação antes. Depois, acompanhe a etiqueta <b>E-mail</b>.",
     "<b>Lixeira</b> (só com permissão de excluir OS): apaga a OS depois de confirmação. As notificações ligadas a ela também são removidas.",
 ])
 

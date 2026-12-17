@@ -58,6 +58,9 @@
                 E-mail {{ solicitacao.notificacaoStatus }}
               </ion-badge>
             </div>
+            @if (solicitacao.notificacaoStatus !== 'ENVIADA' && solicitacao.notificacaoErro) {
+              <p class="os-email-erro">Falha no envio do e-mail: {{ motivoFalhaEmail(solicitacao.notificacaoErro) }}</p>
+            }
             <!-- Ações abaixo do conteúdo: quebram linha em telas estreitas (celular). -->
             <div class="os-actions no-print">
               <ion-button fill="outline" size="small" (click)="abrirDetalhes(solicitacao)">
@@ -68,16 +71,16 @@
                 <ion-icon slot="start" name="print-outline"></ion-icon>
                 Imprimir OS
               </ion-button>
-              @if (solicitacao.notificacaoStatus !== 'ENVIADA') {
-                <ion-button
-                  fill="clear"
-                  size="small"
-                  aria-label="Tentar enviar notificação novamente"
-                  title="Reenviar e-mail"
-                  (click)="reenviarNotificacao(solicitacao)">
-                  <ion-icon slot="icon-only" name="send-outline"></ion-icon>
-                </ion-button>
-              }
+              <ion-button
+                [color]="solicitacao.notificacaoStatus === 'FALHOU' ? 'danger' : 'medium'"
+                fill="outline"
+                size="small"
+                [disabled]="reenviandoEmail.has(solicitacao.id)"
+                [attr.aria-label]="'Reenviar e-mail da OS ' + solicitacao.numero + ' ao gestor'"
+                (click)="reenviarNotificacao(solicitacao)">
+                <ion-icon slot="start" name="send-outline"></ion-icon>
+                Reenviar e-mail
+              </ion-button>
               @if (podeExcluirOs) {
                 <ion-button color="danger" fill="clear" size="small"
                   [attr.aria-label]="'Excluir OS ' + solicitacao.numero" title="Excluir OS" (click)="excluirOs(solicitacao)">

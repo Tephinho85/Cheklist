@@ -541,7 +541,7 @@ No topo, quatro contadores resumem as OS: **Dentro do prazo**, **Próximas** (do
 - **Status**: Pendente, Em andamento ou Concluída;
 - **Situação do prazo**: veja a tabela 12.4;
 - **Criticidade**: Baixa, Média, Alta ou Crítica, quando definida;
-- **E-mail**: PENDENTE (na fila), ENVIADA (entregue ao servidor de e-mail) ou FALHOU.
+- **E-mail**: PENDENTE (na fila), ENVIADA (entregue ao servidor de e-mail) ou FALHOU. Quando o envio falha, o motivo aparece logo abaixo das etiquetas (por exemplo, *“o servidor de e-mail não respondeu”*).
 
 Por isso, uma OS concluída mostra a etiqueta **Concluída** duas vezes: a primeira é o **status** e a segunda, a **situação do prazo**. Não é erro.
 
@@ -595,7 +595,7 @@ As fotos ficam guardadas no **servidor**: aparecem em qualquer aparelho e não s
 ### 12.6 Imprimir, reenviar e-mail e excluir
 
 - **Imprimir OS**: gera o documento da OS para imprimir ou salvar em PDF.
-- **Avião de papel** (aparece enquanto o e-mail não foi enviado): pede ao servidor uma nova tentativa de envio.
+- **Reenviar e-mail**: coloca o e-mail da OS de novo na fila para o gestor. Use quando a etiqueta mostrar FALHOU, ou quando o gestor disser que não recebeu. Se o e-mail já tinha sido enviado, o aplicativo pede confirmação antes. Depois, acompanhe a etiqueta **E-mail**.
 - **Lixeira** (só com permissão de excluir OS): apaga a OS depois de confirmação. As notificações ligadas a ela também são removidas.
 
 ## 13. Manutenção preventiva

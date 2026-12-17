@@ -98,6 +98,7 @@ export class GestorOsStorageService {
         dataConclusao: item.completed_at,
         status: item.status,
         notificacaoStatus: item.notification_status,
+        notificacaoErro: item.notification_error || null,
         historico: Array.isArray(item.history) ? item.history : [],
         observacoes: item.observations || '',
         fotoAntesId: item.fotoAntesId || (item.has_photo_before ? `${item.id}-antes` : null),
