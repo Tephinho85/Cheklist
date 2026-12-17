@@ -57,6 +57,7 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
   private primeiraEntrada = true;
 
   private readonly fb = inject(FormBuilder);
+  // O app não usa zone.js: o que muda depois de um await só aparece na tela com markForCheck().
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly storage = inject(GestorOsStorageService);
   private readonly notificationService = inject(OsNotificationService);
@@ -141,6 +142,7 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
     this.aoMudarSetorNovaOs();
     this.limparFotoNovaOs();
     this.novaOsAberta = true;
+    this.changeDetector.markForCheck();
   }
 
   fecharNovaOs(): void {
@@ -220,10 +222,12 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
       console.error('Não foi possível guardar a OS avulsa no aparelho:', error);
       await this.mostrarToast('Sem internet e não foi possível guardar a OS no aparelho.', 'danger');
       this.salvandoNovaOs = false;
+      this.changeDetector.markForCheck();
       return;
     }
     this.salvandoNovaOs = false;
     this.fecharNovaOs();
+    this.changeDetector.markForCheck();
     await this.mostrarToast('Sem internet: a OS ficou guardada no aparelho e será enviada quando a conexão voltar.', 'warning');
   }
   async salvarNovaOs(): Promise<void> {
@@ -297,6 +301,7 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
       console.error('Erro ao abrir OS avulsa:', error);
       await this.mostrarToast(error.error?.error || 'Não foi possível abrir a OS.', 'danger');
       this.salvandoNovaOs = false;
+      this.changeDetector.markForCheck();
       return;
     }
 
@@ -311,6 +316,7 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
     }
     this.salvandoNovaOs = false;
     this.fecharNovaOs();
+    this.changeDetector.markForCheck();
     await this.carregarSolicitacoes();
     await this.mostrarToast(
       falhaFoto
@@ -710,6 +716,7 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
     this.solicitacaoAtual = atualizada;
     this.acompanhamentoForm.patchValue({ observacao: '' });
     if (statusNovo === 'CONCLUIDA') this.fecharDetalhes();
+    this.changeDetector.markForCheck();
   }
 
   async selecionarFoto(event: Event, tipo: TipoFotoOs): Promise<void> {
@@ -741,6 +748,7 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
 
       await this.storage.atualizarSolicitacao(solicitacao.id, { historico: atualizada.historico });
       this.solicitacaoAtual = atualizada;
+      this.changeDetector.markForCheck();
       await this.carregarFoto(atualizada, tipo);
       await this.carregarSolicitacoes();
       
@@ -761,6 +769,7 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
     if (!blob) return;
     if (this.urlsFoto[chave]) URL.revokeObjectURL(this.urlsFoto[chave]);
     this.urlsFoto[chave] = URL.createObjectURL(blob);
+    this.changeDetector.markForCheck();
   }
 
   // Agora busca as OS da API para verificar os prazos

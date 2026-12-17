@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { AbstractControl, FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
@@ -62,6 +62,8 @@ export class CadastrarPage implements OnInit {
   private readonly alertController = inject(AlertController);
   private readonly authService = inject(AuthService);
   private readonly setorService = inject(SetorService);
+  // O app não usa zone.js: o que muda depois de um await só aparece na tela com markForCheck().
+  private readonly changeDetector = inject(ChangeDetectorRef);
   setoresDisponiveis: string[] = [];
   readonly criticidades = CRITICIDADES;
 
@@ -85,6 +87,7 @@ export class CadastrarPage implements OnInit {
     this.inicializarFormulario();
     void this.carregarSetores();
     this.checklistsCadastrados = await this.storageService.carregarChecklistsDaApi();
+    this.changeDetector.markForCheck();
 
     this.route.queryParams.subscribe(params => {
       const codigo = params['codigo'];
@@ -92,6 +95,7 @@ export class CadastrarPage implements OnInit {
         const encontrado = this.checklistsCadastrados.find(c => c.codigo === codigo);
         if (encontrado) {
           this.carregarChecklistNoFormulario(encontrado);
+          this.changeDetector.markForCheck();
         }
       }
     });
@@ -100,6 +104,7 @@ export class CadastrarPage implements OnInit {
   async ionViewWillEnter(): Promise<void> {
     void this.carregarSetores();
     this.checklistsCadastrados = await this.storageService.carregarChecklistsDaApi();
+    this.changeDetector.markForCheck();
   }
 
   async carregarSetores(): Promise<void> {
@@ -110,6 +115,7 @@ export class CadastrarPage implements OnInit {
       await this.mostrarToast(error.error?.error || 'Não foi possível carregar a lista de setores.', 'warning');
     }
     this.atualizarSetoresDisponiveis();
+    this.changeDetector.markForCheck();
   }
 
   /** O ADMIN escolhe qualquer setor ativo; os demais, os setores em que atuam. */
@@ -327,6 +333,7 @@ export class CadastrarPage implements OnInit {
       this.checklistsCadastrados = this.storageService.getChecklists();
       this.modoEdicao = true;
       this.codigoChecklistEdicao = checklist.codigo;
+      this.changeDetector.markForCheck();
       await this.mostrarToast('Checklist salvo no banco de dados com sucesso!', 'success');
     } catch (error: any) {
       console.error('Erro ao salvar checklist:', error);
@@ -349,6 +356,7 @@ export class CadastrarPage implements OnInit {
               await this.storageService.excluirChecklistNaApi(checklist.codigo);
               this.checklistsCadastrados = this.storageService.getChecklists();
               if (this.codigoChecklistEdicao === checklist.codigo) this.limparParaNovoCadastro();
+              this.changeDetector.markForCheck();
               await this.mostrarToast('Checklist excluído.', 'success');
             } catch (error: any) {
               console.error('Erro ao excluir checklist:', error);
