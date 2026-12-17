@@ -137,8 +137,11 @@ export class EquipamentosPage implements OnInit {
     }
     // Checklists e setores só servem ao formulário; sem permissão, a lista fica vazia.
     this.checklistStorage.carregarChecklistsDaApi()
-      .then(checklists => this.checklists = checklists)
-      .catch(() => this.checklists = []);
+      .catch(() => [])
+      .then(checklists => {
+        this.checklists = checklists;
+        this.changeDetector.markForCheck();
+      });
     this.setorService.listar().catch(error => console.error('Erro ao carregar setores:', error));
   }
 

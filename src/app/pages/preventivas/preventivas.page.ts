@@ -270,6 +270,7 @@ export class PreventivasPage implements OnInit {
       await this.avisar(error?.error?.error || 'Não foi possível gerar as OS.', 'danger');
     } finally {
       this.gerando = false;
+      this.changeDetector.markForCheck();
     }
   }
 

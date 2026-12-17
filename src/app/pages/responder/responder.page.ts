@@ -430,6 +430,7 @@ export class ResponderPage implements OnInit {
       this.checklistsCollection = this.storageService.getChecklists();
       this.checklistSelecionado = this.checklistsCollection[0]?.codigo || '';
       this.construirFormularioExecucao();
+      this.changeDetector.markForCheck();
 
       const toast = await this.toastController.create({
         message: 'Formulário removido com sucesso!',
@@ -810,6 +811,7 @@ export class ResponderPage implements OnInit {
       this.checklistsCollection = this.storageService.getChecklists();
       this.construirFormularioExecucao();
       this.checklistSelecionado = novoCodigo;
+      this.changeDetector.markForCheck();
       await this.exibirToastSucesso(`Checklist duplicado com sucesso para o código [${novoCodigo}]!`);
     } catch (error: any) {
       await this.exibirToastAviso(error.error?.error || 'Erro ao clonar checklist no banco.');
@@ -918,6 +920,7 @@ export class ResponderPage implements OnInit {
       this.inspecoesEmAndamento.delete(currentChecklist.codigo);
       this.limparRespostas();
       this.equipamentoSelecionadoId = null;
+      this.changeDetector.markForCheck();
       await this.mostrarResultadoEquipamento(ChecklistStorageService.resultadoEquipamento(salva));
     } catch (error: any) {
       if (ehFalhaDeConexao(error)) {
@@ -952,6 +955,7 @@ export class ResponderPage implements OnInit {
     this.inspecoesEmAndamento.delete(checklist.codigo);
     this.limparRespostas();
     this.equipamentoSelecionadoId = null;
+    this.changeDetector.markForCheck();
 
     const respostas = new Map(inspecao.respostas.map(resposta => [resposta.item, resposta.resposta]));
     const reprovados = checklist.itens.filter(item =>

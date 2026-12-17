@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import {
   AlertController, IonBadge, IonButton, IonButtons, IonContent, IonHeader, IonItem, IonLabel, IonList,
@@ -21,6 +21,8 @@ export class SincronizacaoPage implements OnInit {
   readonly fila = inject(FilaOfflineService);
   private readonly alertController = inject(AlertController);
   private readonly toastController = inject(ToastController);
+  // O app não usa zone.js: o que muda depois de um await só aparece na tela com markForCheck().
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   pendencias: PendenciaOffline[] = [];
   carregando = true;
@@ -48,6 +50,7 @@ export class SincronizacaoPage implements OnInit {
       this.pendencias = [];
     } finally {
       this.carregando = false;
+      this.changeDetector.markForCheck();
     }
   }
 
