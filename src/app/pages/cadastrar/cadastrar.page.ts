@@ -96,10 +96,10 @@ export class CadastrarPage implements OnInit {
     this.atualizarSetoresDisponiveis();
   }
 
-  /** Supervisores escolhem qualquer setor ativo; os demais, os setores em que atuam. */
+  /** O ADMIN escolhe qualquer setor ativo; os demais, os setores em que atuam. */
   private atualizarSetoresDisponiveis(): void {
     const setorAtual = normalizarTextoMaiusculo(this.novoChecklistForm?.get('setor')?.value);
-    if (this.authService.ehSupervisor()) {
+    if (this.authService.veTodosSetores()) {
       this.setoresDisponiveis = this.setorService.opcoesParaSelecao(setorAtual);
       return;
     }

@@ -54,6 +54,11 @@ export class AuthService {
     return this.getUsuarioLogado()?.accessLevel === 'SUPERVISOR';
   }
 
+  /** Só o ADMIN vê todos os setores; os demais (supervisores inclusive) ficam nos setores do cadastro. */
+  veTodosSetores(): boolean {
+    return this.getUsuarioLogado()?.login === 'ADMIN';
+  }
+
   /** Setor principal e setores adicionais do usuário logado (nomes em maiúsculas, sem repetição). */
   setoresDoUsuario(): string[] {
     const usuario = this.getUsuarioLogado();

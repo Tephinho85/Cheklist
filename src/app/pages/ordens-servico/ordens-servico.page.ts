@@ -126,7 +126,7 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
       await this.mostrarToast(error.error?.error || 'Não foi possível carregar setores e gestores.', 'danger');
       return;
     }
-    this.setoresNovaOs = this.authService.ehSupervisor()
+    this.setoresNovaOs = this.authService.veTodosSetores()
       ? this.setorService.opcoesParaSelecao()
       : this.authService.setoresDoUsuario();
     this.novaOsForm.reset({

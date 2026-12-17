@@ -55,7 +55,7 @@ export class IndicadoresManutencaoPage implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
-    this.setores = this.authService.ehSupervisor()
+    this.setores = this.authService.veTodosSetores()
       ? await this.setorService.listar().then(lista => lista.map(item => item.nome).sort()).catch(() => [])
       : this.authService.setoresDoUsuario();
     await this.carregar();

@@ -142,7 +142,9 @@ Cada pessoa tem um **nível de acesso**, um **setor principal** e, se precisar, 
 | Nível | O que enxerga | Observações |
 | --- | --- | --- |
 | **Operador** | Os checklists, inspeções, gestores, equipamentos e OS dos **seus setores** (o principal e os adicionais). | Só pode cadastrar ou alterar informações dos seus setores. |
-| **Supervisor** | Informações de **todos os setores**. | É o único nível que pode gerenciar usuários e setores. O sistema sempre mantém pelo menos um supervisor ativo. |
+| **Supervisor** | Também só os dados dos **seus setores** (o principal e os adicionais). | É o único nível que pode gerenciar usuários e setores. O sistema sempre mantém pelo menos um supervisor ativo. |
+
+Somente o usuário **ADMIN** enxerga as informações de **todos os setores**.
 
 Além do nível, cada usuário recebe permissões individuais: quais telas pode usar e se pode **editar** ou **excluir** cada tipo de cadastro. Se você tentar fazer algo sem permissão, verá a mensagem *“Usuário sem permissão para esta operação.”* Nesse caso, fale com um supervisor.
 
@@ -218,7 +220,7 @@ Cada linha mostra o nome, o login, o setor principal, o perfil de assinatura, o 
 3. Em **Setor**, escolha o setor principal da pessoa. A lista mostra os setores ativos da tela Setores (capítulo 7).
 4. Se a pessoa também trabalha em outros setores, marque-os em **Outros setores em que atua (opcional)**. Ela passa a ver e registrar checklists, gestores e OS desses setores também.
 5. Escolha o **Perfil de assinatura**: *Titular* ou *Auxiliar*.
-6. Escolha o **Nível de acesso**: *Operador* (vê só os seus setores) ou *Supervisor* (vê todos e administra usuários e setores).
+6. Escolha o **Nível de acesso**: *Operador* ou *Supervisor* (administra usuários e setores). Nos dois casos a pessoa vê só os seus setores; para ela ver outro setor, inclua-o em **outros setores em que atua**.
 7. Digite a **Senha inicial**, com **no mínimo 12 caracteres**. Entregue-a à pessoa de forma segura.
 8. Ajuste as chaves **Pode assinar** e **Ativo**.
 9. Em **Acesso às telas**, marque as telas que a pessoa poderá usar (veja 6.3).

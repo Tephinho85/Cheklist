@@ -117,6 +117,7 @@ app.post('/api/auth/login', limiteLogin, async (req, res) => {
         perfil: usuario.signature_profile,
         podeAssinar: usuario.can_sign,
         accessLevel: usuario.login === 'ADMIN' ? 'SUPERVISOR' : usuario.access_level,
+        veTodosSetores: usuario.login === 'ADMIN',
         permissions: usuario.login === 'ADMIN' ? TODAS_PERMISSOES : (usuario.screen_permissions || []),
         name: usuario.name,
         sector: usuario.area,
@@ -152,9 +153,11 @@ api.use(async (req, res, next) => {
     );
     if (!rows[0]) return res.status(401).json({ error: 'Usuário inativo ou inexistente.' });
 
+    // Só o ADMIN vê todos os setores; os demais (supervisores inclusive) ficam no setor
+    // principal e nos setores adicionais do cadastro.
     req.user = rows[0].login === 'ADMIN'
-      ? { ...rows[0], access_level: 'SUPERVISOR', screen_permissions: TODAS_PERMISSOES }
-      : rows[0];
+      ? { ...rows[0], access_level: 'SUPERVISOR', screen_permissions: TODAS_PERMISSOES, veTodosSetores: true }
+      : { ...rows[0], veTodosSetores: false };
     next();
   } catch (error) {
     next(error);
@@ -182,9 +185,9 @@ function validarPermissoes(permissoes) {
     permissoes.every(permission => typeof permission === 'string' && PERMISSOES_DISPONIVEIS.has(permission));
 }
 
-// O usuário atua no setor principal e nos setores adicionais; supervisores, em todos.
+// O usuário atua no setor principal e nos setores adicionais; o ADMIN, em todos.
 function usuarioTemSetor(user, area) {
-  if (user.access_level === 'SUPERVISOR') return true;
+  if (user.veTodosSetores) return true;
   return (user.areas || []).includes(normalizarNomeSetor(area));
 }
 
@@ -398,7 +401,7 @@ api.get('/checklists', permitir(
   'RESPONDER_CHECKLIST', 'CADASTRAR_CHECKLIST', 'DASHBOARD_METAS', 'EDITAR_CHECKLIST', 'EXCLUIR_CHECKLIST'
 ), async (req, res) => {
   const values = [];
-  const where = req.user.access_level === 'SUPERVISOR'
+  const where = req.user.veTodosSetores
     ? ''
     : (values.push(req.user.areas), 'WHERE UPPER(BTRIM(area)) = ANY($1::text[])');
   const { rows } = await pool.query(
@@ -455,11 +458,11 @@ api.put('/checklists/:code', permitir('EDITAR_CHECKLIST'), async (req, res) => {
     `UPDATE checklists
      SET revision = $2, description = $3, area = $4, monthly_inspection_goal = $5,
          items = $6, kind = $9, require_signature = $10, updated_at = NOW()
-     WHERE code = $1 AND ($7 = 'SUPERVISOR' OR UPPER(BTRIM(area)) = ANY($8::text[]))
+     WHERE code = $1 AND ($7::boolean OR UPPER(BTRIM(area)) = ANY($8::text[]))
      RETURNING code, revision, description, area AS sector, monthly_inspection_goal, items, kind, require_signature`,
     [req.params.code, revision, description, area,
       Number(body.monthly_inspection_goal ?? body.metaInspecoesMensais) || 0,
-      JSON.stringify(items), req.user.access_level, req.user.areas, tipoDoChecklist(body),
+      JSON.stringify(items), req.user.veTodosSetores, req.user.areas, tipoDoChecklist(body),
       exigeAssinatura(body)]
   );
   if (!rows[0]) return res.status(404).json({ error: 'Checklist não encontrado para esta área.' });
@@ -469,8 +472,8 @@ api.put('/checklists/:code', permitir('EDITAR_CHECKLIST'), async (req, res) => {
 api.delete('/checklists/:code', permitir('EXCLUIR_CHECKLIST'), async (req, res) => {
   const { rowCount } = await pool.query(
     `DELETE FROM checklists
-     WHERE code = $1 AND ($2 = 'SUPERVISOR' OR UPPER(BTRIM(area)) = ANY($3::text[]))`,
-    [req.params.code, req.user.access_level, req.user.areas]
+     WHERE code = $1 AND ($2::boolean OR UPPER(BTRIM(area)) = ANY($3::text[]))`,
+    [req.params.code, req.user.veTodosSetores, req.user.areas]
   );
   if (!rowCount) return res.status(404).json({ error: 'Checklist não encontrado.' });
   res.status(204).end();
@@ -478,7 +481,7 @@ api.delete('/checklists/:code', permitir('EXCLUIR_CHECKLIST'), async (req, res) 
 
 api.get('/inspections', permitir('RESPONDER_CHECKLIST', 'DASHBOARD_METAS'), async (req, res) => {
   const values = [];
-  const where = req.user.access_level === 'SUPERVISOR'
+  const where = req.user.veTodosSetores
     ? ''
     : (values.push(req.user.areas), 'WHERE UPPER(BTRIM(inspections.area)) = ANY($1::text[])');
   const { rows } = await pool.query(
@@ -501,7 +504,7 @@ api.get('/inspections', permitir('RESPONDER_CHECKLIST', 'DASHBOARD_METAS'), asyn
 // Assinatura de uma inspeção (o histórico não traz a imagem, só has_signature).
 api.get('/inspections/:id/signature', permitir('RESPONDER_CHECKLIST', 'DASHBOARD_METAS'), async (req, res) => {
   const values = [req.params.id];
-  const escopo = req.user.access_level === 'SUPERVISOR'
+  const escopo = req.user.veTodosSetores
     ? ''
     : (values.push(req.user.areas), 'AND UPPER(BTRIM(area)) = ANY($2::text[])');
   const { rows } = await pool.query(
@@ -555,8 +558,8 @@ api.post('/inspections', permitir('RESPONDER_CHECKLIST'), async (req, res) => {
   const checklistResult = await pool.query(
     `SELECT code, revision, description, area, items, kind, require_signature
      FROM checklists
-     WHERE code = $1 AND ($2 = 'SUPERVISOR' OR UPPER(BTRIM(area)) = ANY($3::text[]))`,
-    [body.checklist_code, req.user.access_level, req.user.areas]
+     WHERE code = $1 AND ($2::boolean OR UPPER(BTRIM(area)) = ANY($3::text[]))`,
+    [body.checklist_code, req.user.veTodosSetores, req.user.areas]
   );
   const checklist = checklistResult.rows[0];
   if (!checklist) return res.status(404).json({ error: 'Checklist não encontrado para esta área.' });
@@ -586,7 +589,7 @@ api.post('/inspections', permitir('RESPONDER_CHECKLIST'), async (req, res) => {
         `SELECT id, tag, description, status FROM assets
          WHERE id = $1 AND active = TRUE ${escopoSetorUsuario(req, 'area', 2)}
          FOR UPDATE`,
-        req.user.access_level === 'SUPERVISOR' ? [assetId] : [assetId, req.user.areas]
+        req.user.veTodosSetores ? [assetId] : [assetId, req.user.areas]
       );
       asset = assetResult.rows[0];
       if (!asset) {
@@ -810,7 +813,7 @@ api.get('/managers', permitir(
   'GESTORES_AREA', 'RESPONDER_CHECKLIST', 'ORDENS_SERVICO', 'EDITAR_GESTOR', 'EXCLUIR_GESTOR'
 ), async (req, res) => {
   const values = [];
-  const where = req.user.access_level === 'SUPERVISOR'
+  const where = req.user.veTodosSetores
     ? ''
     : (values.push(req.user.areas), 'WHERE UPPER(BTRIM(area)) = ANY($1::text[])');
   const { rows } = await pool.query(
@@ -858,10 +861,10 @@ api.put('/managers/:id', permitir('EDITAR_GESTOR'), async (req, res) => {
   const { rows } = await pool.query(
     `UPDATE area_managers
      SET name = $2, area = $3, email = $4, whatsapp = $5, active = $6, updated_at = NOW()
-     WHERE id = $1 AND ($7 = 'SUPERVISOR' OR UPPER(BTRIM(area)) = ANY($8::text[]))
+     WHERE id = $1 AND ($7::boolean OR UPPER(BTRIM(area)) = ANY($8::text[]))
      RETURNING id, name, area, email, whatsapp, active`,
     [req.params.id, name, area, body.email, body.whatsapp,
-      body.active ?? body.ativo ?? true, req.user.access_level, req.user.areas]
+      body.active ?? body.ativo ?? true, req.user.veTodosSetores, req.user.areas]
   );
   if (!rows[0]) return res.status(404).json({ error: 'Gestor não encontrado para esta área.' });
   res.json(rows[0]);
@@ -870,8 +873,8 @@ api.put('/managers/:id', permitir('EDITAR_GESTOR'), async (req, res) => {
 api.delete('/managers/:id', permitir('EXCLUIR_GESTOR'), async (req, res) => {
   const { rowCount } = await pool.query(
     `DELETE FROM area_managers
-     WHERE id = $1 AND ($2 = 'SUPERVISOR' OR UPPER(BTRIM(area)) = ANY($3::text[]))`,
-    [req.params.id, req.user.access_level, req.user.areas]
+     WHERE id = $1 AND ($2::boolean OR UPPER(BTRIM(area)) = ANY($3::text[]))`,
+    [req.params.id, req.user.veTodosSetores, req.user.areas]
   );
   if (!rowCount) return res.status(404).json({ error: 'Gestor não encontrado.' });
   res.status(204).end();
@@ -881,9 +884,9 @@ api.delete('/managers/:id', permitir('EXCLUIR_GESTOR'), async (req, res) => {
 const COLUNAS_EQUIPAMENTO = `id, tag, description, area, location, model, serial_number, checklist_code,
   status, blocked_reason, blocked_at, blocked_by, blocked_inspection_id, active, created_at, updated_at`;
 
-// Filtro por setor do usuário (supervisores veem todos). "posicao" é o número do parâmetro.
+// Filtro por setor do usuário (o ADMIN vê todos). "posicao" é o número do parâmetro.
 function escopoSetorUsuario(req, coluna, posicao) {
-  return req.user.access_level === 'SUPERVISOR'
+  return req.user.veTodosSetores
     ? ''
     : `AND UPPER(BTRIM(${coluna})) = ANY($${posicao}::text[])`;
 }
@@ -896,7 +899,7 @@ async function nomeCompletoDoUsuario(req) {
 async function equipamentoNoEscopo(req, id, client = pool) {
   const { rows } = await client.query(
     `SELECT ${COLUNAS_EQUIPAMENTO} FROM assets WHERE id = $1 ${escopoSetorUsuario(req, 'area', 2)}`,
-    req.user.access_level === 'SUPERVISOR' ? [id] : [id, req.user.areas]
+    req.user.veTodosSetores ? [id] : [id, req.user.areas]
   );
   return rows[0] || null;
 }
@@ -940,7 +943,7 @@ const PERMISSOES_VER_EQUIPAMENTO = [
 api.get('/assets', permitir(...PERMISSOES_VER_EQUIPAMENTO), async (req, res) => {
   const { rows } = await pool.query(
     `SELECT ${COLUNAS_EQUIPAMENTO} FROM assets WHERE TRUE ${escopoSetorUsuario(req, 'area', 1)} ORDER BY tag`,
-    req.user.access_level === 'SUPERVISOR' ? [] : [req.user.areas]
+    req.user.veTodosSetores ? [] : [req.user.areas]
   );
   res.json(rows);
 });
@@ -1084,7 +1087,7 @@ async function alterarSituacaoEquipamento(req, res, novaSituacao, motivo) {
 
 api.get('/service-orders', permitir('ORDENS_SERVICO', 'EDITAR_OS', 'EXCLUIR_OS'), async (req, res) => {
   const values = [];
-  const where = req.user.access_level === 'SUPERVISOR'
+  const where = req.user.veTodosSetores
     ? ''
     : (values.push(req.user.areas), 'WHERE UPPER(BTRIM(orders.area)) = ANY($1::text[])');
   const { rows } = await pool.query(
@@ -1257,7 +1260,7 @@ api.post('/service-orders', permitir('ORDENS_SERVICO', 'RESPONDER_CHECKLIST'), a
 api.post('/service-orders/:id/notifications/retry', permitir('ORDENS_SERVICO', 'RESPONDER_CHECKLIST'), async (req, res) => {
   const values = [req.params.id];
   let areaScope = '';
-  if (req.user.access_level !== 'SUPERVISOR') {
+  if (!req.user.veTodosSetores) {
     values.push(req.user.areas);
     areaScope = `AND UPPER(BTRIM(area)) = ANY($${values.length}::text[])`;
   }
@@ -1325,7 +1328,7 @@ api.patch('/service-orders/:id', permitir('EDITAR_OS'), async (req, res) => {
   const anterior = await pool.query('SELECT status FROM service_orders WHERE id = $1', [req.params.id]);
   values.push(req.params.id);
   let where = `id = $${values.length}`;
-  if (req.user.access_level !== 'SUPERVISOR') {
+  if (!req.user.veTodosSetores) {
     values.push(req.user.areas);
     where += ` AND UPPER(BTRIM(area)) = ANY($${values.length}::text[])`;
   }
@@ -1345,7 +1348,7 @@ api.patch('/service-orders/:id', permitir('EDITAR_OS'), async (req, res) => {
 api.delete('/service-orders/:id', permitir('EXCLUIR_OS'), async (req, res) => {
   const values = [req.params.id];
   let where = 'id = $1';
-  if (req.user.access_level !== 'SUPERVISOR') {
+  if (!req.user.veTodosSetores) {
     values.push(req.user.areas);
     where += ` AND UPPER(BTRIM(area)) = ANY($${values.length}::text[])`;
   }
@@ -1361,7 +1364,7 @@ const TIPOS_IMAGEM = new Set(['image/jpeg', 'image/png', 'image/webp']);
 async function buscarOsNoEscopo(req, id) {
   const values = [id];
   let escopo = '';
-  if (req.user.access_level !== 'SUPERVISOR') {
+  if (!req.user.veTodosSetores) {
     values.push(req.user.areas);
     escopo = `AND UPPER(BTRIM(area)) = ANY($${values.length}::text[])`;
   }
@@ -1440,7 +1443,7 @@ function hojeLocal() {
 
 async function planoNoEscopo(req, id) {
   const values = [id];
-  const escopo = req.user.access_level === 'SUPERVISOR'
+  const escopo = req.user.veTodosSetores
     ? ''
     : (values.push(req.user.areas), 'AND UPPER(BTRIM(assets.area)) = ANY($2::text[])');
   const { rows } = await pool.query(
@@ -1501,7 +1504,7 @@ async function dadosDoPlano(req, body) {
 
 api.get('/maintenance-plans', permitir(...PERMISSOES_VER_PREVENTIVA), async (req, res) => {
   const values = [];
-  const escopo = req.user.access_level === 'SUPERVISOR'
+  const escopo = req.user.veTodosSetores
     ? ''
     : (values.push(req.user.areas), 'WHERE UPPER(BTRIM(assets.area)) = ANY($1::text[])');
   const { rows } = await pool.query(
@@ -1561,7 +1564,7 @@ api.delete('/maintenance-plans/:id', permitir('EXCLUIR_PREVENTIVA'), async (req,
 
 // Gera agora as OS dos planos que já entraram na antecedência (o servidor também faz isso a cada hora).
 api.post('/maintenance-plans/generate', permitir('PREVENTIVA', 'EDITAR_PREVENTIVA'), async (req, res) => {
-  const areas = req.user.access_level === 'SUPERVISOR' ? null : req.user.areas;
+  const areas = req.user.veTodosSetores ? null : req.user.areas;
   res.json(await gerarOsPreventivas({ areas }));
 });
 
@@ -1699,7 +1702,7 @@ api.get('/maintenance-indicators', permitir('INDICADORES_MANUTENCAO'), async (re
 
   const filtroSetor = (coluna, values) => {
     const partes = [];
-    if (req.user.access_level !== 'SUPERVISOR') partes.push(`UPPER(BTRIM(${coluna})) = ANY($${values.push(req.user.areas)}::text[])`);
+    if (!req.user.veTodosSetores) partes.push(`UPPER(BTRIM(${coluna})) = ANY($${values.push(req.user.areas)}::text[])`);
     if (setor) partes.push(`UPPER(BTRIM(${coluna})) = $${values.push(setor)}`);
     return partes.length ? `AND ${partes.join(' AND ')}` : '';
   };
@@ -1849,7 +1852,7 @@ api.get('/dashboard', permitir('DASHBOARD_METAS'), async (req, res) => {
 
   const checklistValues = [];
   let checklistScope = '';
-  if (req.user.access_level !== 'SUPERVISOR') {
+  if (!req.user.veTodosSetores) {
     checklistValues.push(req.user.areas);
     checklistScope = 'WHERE UPPER(BTRIM(area)) = ANY($1::text[])';
   }
@@ -1862,7 +1865,7 @@ api.get('/dashboard', permitir('DASHBOARD_METAS'), async (req, res) => {
 
   const inspectionValues = [rangeStart.toISOString(), rangeEnd.toISOString()];
   let inspectionScope = 'WHERE executed_at >= $1 AND executed_at < $2';
-  if (req.user.access_level !== 'SUPERVISOR') {
+  if (!req.user.veTodosSetores) {
     inspectionValues.push(req.user.areas);
     inspectionScope += ' AND UPPER(BTRIM(area)) = ANY($3::text[])';
   }

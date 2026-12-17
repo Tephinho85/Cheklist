@@ -199,7 +199,7 @@ export class EquipamentosPage implements OnInit {
   }
 
   private atualizarSetores(setorAtual: string): void {
-    this.setoresDisponiveis = this.authService.ehSupervisor()
+    this.setoresDisponiveis = this.authService.veTodosSetores()
       ? this.setorService.opcoesParaSelecao(setorAtual)
       : [...new Set([...this.authService.setoresDoUsuario(), setorAtual].filter(Boolean))];
   }
