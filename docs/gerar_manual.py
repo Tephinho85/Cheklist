@@ -27,7 +27,7 @@ RAIZ = DOCS.parent
 OUT = sys.argv[1] if len(sys.argv) > 1 else str(DOCS / "manual-de-utilizacao.pdf")
 ICONE = str(RAIZ / "src" / "assets" / "icon" / "favicon.png")
 OUT_MD = str(Path(OUT).with_suffix(".md"))
-VERSAO = "v01.05.00-2026"  # mesma versão exibida no menu do app (src/app/app.component.html)
+VERSAO = "v01.05.01-2026"  # mesma versão exibida no menu do app (src/app/app.component.html)
 MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto",
          "setembro", "outubro", "novembro", "dezembro"]
 

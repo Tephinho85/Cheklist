@@ -3,7 +3,7 @@
     <ion-header class="ion-no-border">
       <div class="menu-branding">
         <h2>Painel Industrial</h2>
-        <p>v01.05.00-2026</p>
+        <p>v01.05.01-2026</p>
         <div class="menu-conexao" [class.offline]="!fila.online()">
           {{ fila.online() ? '🟢 Online' : '📴 Sem internet' }}
           @if (fila.pendentes() > 0) { · {{ fila.pendentes() }} a enviar }

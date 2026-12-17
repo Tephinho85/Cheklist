@@ -1,7 +1,7 @@
 # Manual de Utilização — Checklist Digital
 
 Inspeções, Ordens de Serviço, equipamentos e manutenção.  
-Painel Industrial · versão do aplicativo **v01.05.00-2026** · edição de dezembro de 2026
+Painel Industrial · versão do aplicativo **v01.05.01-2026** · edição de dezembro de 2026
 
 > Este arquivo é gerado automaticamente por `docs/gerar_manual.py`, junto com o PDF. Para alterar o conteúdo, edite o script e rode `python docs/gerar_manual.py`.
 
