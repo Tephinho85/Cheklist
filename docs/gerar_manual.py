@@ -323,7 +323,7 @@ T("O Checklist Digital tem as mesmas telas e os mesmos dados em qualquer forma d
   "delas aparece nas outras, porque as informações ficam no servidor da empresa.")
 table(["Forma de uso", "Arquivo de instalação", "Requisitos"], [
     ["<b>Celular ou tablet Android</b>", "Checklist-Digital-v01.05.00-2026.apk", "Android 7.0 ou mais recente. Câmera para ler o QR dos equipamentos e tirar fotos."],
-    ["<b>Computador Windows</b>", "Checklist-Digital-Setup-1.5.0.exe", "Windows 10 ou 11 (64 bits) com internet."],
+    ["<b>Computador Windows</b>", "Checklist-Digital-Setup-1.5.1.exe", "Windows 10 ou 11 (64 bits) com internet."],
     ["<b>Navegador</b>", "Não precisa instalar.", "Link fornecido pela empresa (Chrome ou Edge recomendados)."],
 ], [45, 68, 57])
 T("Os arquivos de instalação são distribuídos pela TI ou pelo responsável pelo sistema (por e-mail, pasta "
@@ -349,7 +349,7 @@ box("Permissão da câmera", "Na primeira vez que você ler um QR ou tirar uma f
 
 H2("3.4 Instalar no computador Windows")
 steps([
-    "Copie o arquivo <b>Checklist-Digital-Setup-1.5.0.exe</b> para o computador (por exemplo, para a pasta <b>Downloads</b>) e dê dois cliques nele.",
+    "Copie o arquivo <b>Checklist-Digital-Setup-1.5.1.exe</b> para o computador (por exemplo, para a pasta <b>Downloads</b>) e dê dois cliques nele.",
     "Se aparecer a tela azul <i>“O Windows protegeu o computador”</i>, clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>. O aviso aparece porque o instalador é interno da empresa.",
     "Se o instalador perguntar para quem instalar, escolha <b>Somente para mim</b>. Assim não é preciso senha de administrador.",
     "Confirme a pasta de instalação (a sugerida pode ser mantida) e clique em <b>Instalar</b>.",
@@ -383,9 +383,10 @@ T("Cada pessoa tem um <b>nível de acesso</b>, um <b>setor principal</b> e, se p
 table(["Nível", "O que enxerga", "Observações"], [
     ["<b>Operador</b>", "Os checklists, inspeções, gestores, equipamentos e OS dos <b>seus setores</b> (o principal e os adicionais).",
      "Só pode cadastrar ou alterar informações dos seus setores."],
-    ["<b>Supervisor</b>", "Informações de <b>todos os setores</b>.",
+    ["<b>Supervisor</b>", "Também só os dados dos <b>seus setores</b> (o principal e os adicionais).",
      "É o único nível que pode gerenciar usuários e setores. O sistema sempre mantém pelo menos um supervisor ativo."],
 ], [30, 70, 70])
+T("Somente o usuário <b>ADMIN</b> enxerga as informações de <b>todos os setores</b>.")
 T("Além do nível, cada usuário recebe permissões individuais: quais telas pode usar e se pode <b>editar</b> "
   "ou <b>excluir</b> cada tipo de cadastro. Se você tentar fazer algo sem permissão, verá a mensagem "
   "<i>“Usuário sem permissão para esta operação.”</i> Nesse caso, fale com um supervisor.")
@@ -442,8 +443,11 @@ T("O menu mostra todas as telas para todos. Se você abrir uma tela para a qual 
 
 # ---------------------------------------------------------------- 6
 H1("6. Gerenciar usuários")
-box("Quem pode usar esta tela", "Somente usuários com nível <b>Supervisor</b> e com a permissão de gerenciar usuários. "
-    "Para os demais, a lista não é carregada.")
+box("Quem pode usar esta tela", ["Somente usuários com nível <b>Supervisor</b> e com a permissão de gerenciar usuários. "
+    "Para os demais, a lista não é carregada.", "O supervisor vê e gerencia só os usuários cujos setores "
+    "(o principal e todos os adicionais) estejam entre os <b>seus setores</b>, e só pode atribuir esses setores. "
+    "Quem atua em algum setor que não é dele não aparece na lista. Só o <b>ADMIN</b> gerencia os usuários de todos "
+    "os setores, e só ele altera a própria conta ADMIN."])
 H2("6.1 Entender a lista")
 T("Cada linha mostra o nome, o login, o setor principal, o perfil de assinatura, o nível de acesso, os outros setores "
   "em que a pessoa atua (<i>Também atua em</i>), se ela pode assinar e a situação (<b>Ativo</b> em verde ou "
@@ -457,10 +461,10 @@ H2("6.2 Cadastrar um novo usuário")
 steps([
     "Toque no botão <b>+</b> no canto superior direito.",
     "Preencha <b>Login</b> (o usuário que a pessoa vai digitar para entrar, por exemplo a matrícula) e <b>Nome</b>.",
-    "Em <b>Setor</b>, escolha o setor principal da pessoa. A lista mostra os setores ativos da tela Setores (capítulo 7).",
+    "Em <b>Setor</b>, escolha o setor principal da pessoa. A lista mostra os setores ativos da tela Setores (capítulo 7) em que você atua; para o ADMIN, todos.",
     "Se a pessoa também trabalha em outros setores, marque-os em <b>Outros setores em que atua (opcional)</b>. Ela passa a ver e registrar checklists, gestores e OS desses setores também.",
     "Escolha o <b>Perfil de assinatura</b>: <i>Titular</i> ou <i>Auxiliar</i>.",
-    "Escolha o <b>Nível de acesso</b>: <i>Operador</i> (vê só os seus setores) ou <i>Supervisor</i> (vê todos e administra usuários e setores).",
+    "Escolha o <b>Nível de acesso</b>: <i>Operador</i> ou <i>Supervisor</i> (administra usuários e setores). Nos dois casos a pessoa vê só os seus setores; para ela ver outro setor, inclua-o em <b>outros setores em que atua</b>.",
     "Digite a <b>Senha inicial</b>, com <b>no mínimo 12 caracteres</b>. Entregue-a à pessoa de forma segura.",
     "Ajuste as chaves <b>Pode assinar</b> e <b>Ativo</b>.",
     "Em <b>Acesso às telas</b>, marque as telas que a pessoa poderá usar (veja 6.3).",
@@ -1011,7 +1015,7 @@ table(["Termo", "Significado"], [
     ["Gestor por área", "Pessoa que recebe as OS de um setor. Não precisa ter login."],
     ["Meta mensal", "Quantas inspeções de uma ficha devem ser feitas por mês."],
     ["Operador", "Usuário que vê e trabalha apenas com os seus setores."],
-    ["Supervisor", "Usuário que vê todos os setores e administra usuários e setores."],
+    ["Supervisor", "Usuário que administra usuários e setores. Vê só os seus setores, como o operador."],
     ["Titular / Auxiliar", "Perfil de assinatura do usuário, definido pelo supervisor."],
 ], [45, 125])
 
