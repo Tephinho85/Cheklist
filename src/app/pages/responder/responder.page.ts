@@ -381,6 +381,53 @@ export class ResponderPage implements OnInit {
     this.quadroAssinatura?.limpar();
   }
 
+  /** Há algo na ficha que o usuário perderia ao limpar: resposta, observação ou assinatura. */
+  private fichaTemDados(): boolean {
+    const checklist = this.checklistAtual;
+    if (!checklist) return false;
+    if (this.assinaturaAtual) return true;
+    if (String(this.checklistForm.get('observacoesRonda')?.value ?? '').trim()) return true;
+    return checklist.itens.some(item => item.tipoResposta && ['resposta', 'observacao'].some(campo => {
+      const valor = this.checklistForm.get(this.obterChaveSanitizada(campo, checklist.codigo, item.item))?.value;
+      return valor !== null && valor !== undefined && String(valor).trim() !== '';
+    }));
+  }
+
+  /** Quantas OS já foram geradas na inspeção em andamento desta ficha (continuam abertas ao limpar). */
+  private quantidadeOsGeradasNaFicha(): number {
+    const inspecaoId = this.checklistAtual && this.inspecoesEmAndamento.get(this.checklistAtual.codigo);
+    if (!inspecaoId) return 0;
+    return [...this.ordensCriadasPorItem.keys()].filter(chave => chave.startsWith(`${inspecaoId}:`)).length;
+  }
+
+  async confirmarLimparFicha(): Promise<void> {
+    if (!this.fichaTemDados()) {
+      this.limparRespostas();
+      return;
+    }
+    const quantidadeOs = this.quantidadeOsGeradasNaFicha();
+    const avisoOs = quantidadeOs
+      ? ` ${quantidadeOs === 1 ? 'A OS já gerada' : `As ${quantidadeOs} OS já geradas`} nesta ficha ` +
+        `${quantidadeOs === 1 ? 'continua aberta' : 'continuam abertas'} em Solicitações de OS.`
+      : '';
+    const alert = await this.alertController.create({
+      header: 'Limpar a ficha?',
+      message: `Todas as respostas, observações e a assinatura ainda não gravadas serão apagadas.${avisoOs}`,
+      buttons: [
+        { text: 'Cancelar', role: 'cancel' },
+        {
+          text: 'Limpar',
+          role: 'destructive',
+          handler: () => {
+            this.limparRespostas();
+            this.changeDetector.markForCheck();
+          }
+        }
+      ]
+    });
+    await alert.present();
+  }
+
   limparRespostas() {
     this.limparAssinatura();
     if (!this.checklistAtual) return;

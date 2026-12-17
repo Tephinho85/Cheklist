@@ -695,8 +695,10 @@ table(["Ícone", "Nome", "O que faz"], [
 ], [28, 30, 112])
 T("Os ícones <b>Clonar</b>, <b>Editar</b> e <b>Excluir</b> só aparecem para quem tem a permissão de cadastrar, editar ou "
   "excluir checklists, respectivamente.")
-T("O botão <b>Limpar Ficha</b>, no cabeçalho, apaga na hora todas as respostas e observações ainda não gravadas, "
-  "<b>sem pedir confirmação</b>. Use com cuidado.")
+T("O botão <b>Limpar Ficha</b>, no cabeçalho, apaga todas as respostas, observações e a assinatura ainda não gravadas. "
+  "Se a ficha já tiver algo preenchido, o aplicativo pergunta <i>“Limpar a ficha?”</i> antes; toque em <b>Limpar</b> "
+  "para confirmar ou em <b>Cancelar</b> para manter o que foi feito. As OS já geradas na ficha não são apagadas: "
+  "continuam abertas em <b>Solicitações de OS</b>.")
 H2("10.8 Histórico de inspeções")
 steps([
     "Toque no ícone de <b>relógio</b> (Histórico).",

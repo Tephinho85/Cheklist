@@ -466,7 +466,7 @@ Logo abaixo do campo de seleção da ficha há uma fileira de ícones:
 
 Os ícones **Clonar**, **Editar** e **Excluir** só aparecem para quem tem a permissão de cadastrar, editar ou excluir checklists, respectivamente.
 
-O botão **Limpar Ficha**, no cabeçalho, apaga na hora todas as respostas e observações ainda não gravadas, **sem pedir confirmação**. Use com cuidado.
+O botão **Limpar Ficha**, no cabeçalho, apaga todas as respostas, observações e a assinatura ainda não gravadas. Se a ficha já tiver algo preenchido, o aplicativo pergunta *“Limpar a ficha?”* antes; toque em **Limpar** para confirmar ou em **Cancelar** para manter o que foi feito. As OS já geradas na ficha não são apagadas: continuam abertas em **Solicitações de OS**.
 
 ### 10.8 Histórico de inspeções
 
