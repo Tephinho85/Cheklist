@@ -356,7 +356,7 @@ steps([
     "Clique em <b>Concluir</b>. O aplicativo abre em seguida, se a opção de executar estiver marcada.",
 ])
 T("O instalador cria o atalho <b>Checklist Digital</b> na <b>Área de Trabalho</b> e no <b>Menu Iniciar</b>. O aplicativo "
-  "abre em uma janela própria, com as mesmas telas do navegador. Para imprimir fichas e OS, use os botões de "
+  "abre em uma janela própria, com o nome <b>App Checklist</b> na barra de título e as mesmas telas do navegador. Para imprimir fichas e OS, use os botões de "
   "impressão das telas, como no navegador.")
 
 H2("3.5 Atualizar ou desinstalar")

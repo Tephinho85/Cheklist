@@ -119,7 +119,7 @@ Como o aplicativo é da empresa e não está na Play Store, a instalação é fe
 4. Confirme a pasta de instalação (a sugerida pode ser mantida) e clique em **Instalar**.
 5. Clique em **Concluir**. O aplicativo abre em seguida, se a opção de executar estiver marcada.
 
-O instalador cria o atalho **Checklist Digital** na **Área de Trabalho** e no **Menu Iniciar**. O aplicativo abre em uma janela própria, com as mesmas telas do navegador. Para imprimir fichas e OS, use os botões de impressão das telas, como no navegador.
+O instalador cria o atalho **Checklist Digital** na **Área de Trabalho** e no **Menu Iniciar**. O aplicativo abre em uma janela própria, com o nome **App Checklist** na barra de título e as mesmas telas do navegador. Para imprimir fichas e OS, use os botões de impressão das telas, como no navegador.
 
 ### 3.5 Atualizar ou desinstalar
 
