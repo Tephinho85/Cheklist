@@ -1,7 +1,7 @@
 # Manual de Utilização — Checklist Digital
 
 Inspeções, Ordens de Serviço, equipamentos e manutenção.  
-Painel Industrial · versão do aplicativo **v01.05.05-2026** · edição de dezembro de 2026
+Painel Industrial · versão do aplicativo **v01.05.06-2026** · edição de dezembro de 2026
 
 > Este arquivo é gerado automaticamente por `docs/gerar_manual.py`, junto com o PDF. Para alterar o conteúdo, edite o script e rode `python docs/gerar_manual.py`.
 
@@ -81,8 +81,8 @@ O Checklist Digital tem as mesmas telas e os mesmos dados em qualquer forma de u
 
 | Forma de uso | Arquivo de instalação | Requisitos |
 | --- | --- | --- |
-| **Celular ou tablet Android** | Checklist-Digital-v01.05.05-2026.apk | Android 7.0 ou mais recente. Câmera para ler o QR dos equipamentos e tirar fotos. |
-| **Computador Windows** | Checklist-Digital-Setup-1.5.5.exe | Windows 10 ou 11 (64 bits) com internet. |
+| **Celular ou tablet Android** | Checklist-Digital-v01.05.06-2026.apk | Android 7.0 ou mais recente. Câmera para ler o QR dos equipamentos e tirar fotos. |
+| **Computador Windows** | Checklist-Digital-Setup-1.5.6.exe | Windows 10 ou 11 (64 bits) com internet. |
 | **Navegador** | Não precisa instalar. | Link fornecido pela empresa (Chrome ou Edge recomendados). |
 
 Os arquivos de instalação são distribuídos pela TI ou pelo responsável pelo sistema (por e-mail, pasta compartilhada, Drive ou mensagem). Instale apenas arquivos recebidos por esses canais oficiais.
@@ -95,7 +95,7 @@ Os arquivos de instalação são distribuídos pela TI ou pelo responsável pelo
 
 Como o aplicativo é da empresa e não está na Play Store, a instalação é feita pelo arquivo **.apk**. Na primeira vez, o Android pede uma autorização extra. Isso é normal.
 
-1. Abra no celular a mensagem, o e-mail ou a pasta onde está o arquivo **Checklist-Digital-v01.05.05-2026.apk** e toque nele para baixar.
+1. Abra no celular a mensagem, o e-mail ou a pasta onde está o arquivo **Checklist-Digital-v01.05.06-2026.apk** e toque nele para baixar.
 2. Quando o download terminar, toque em **Abrir** (ou abra o arquivo pelo app **Arquivos**, na pasta **Downloads**).
 3. Se aparecer o aviso *“Por segurança, seu telefone não tem permissão para instalar apps desconhecidos desta fonte”*, toque em **Configurações**, ligue a opção **Permitir desta fonte** e volte com a seta do celular.
 4. Toque em **Instalar**.
@@ -113,7 +113,7 @@ Como o aplicativo é da empresa e não está na Play Store, a instalação é fe
 
 ### 3.4 Instalar no computador Windows
 
-1. Copie o arquivo **Checklist-Digital-Setup-1.5.5.exe** para o computador (por exemplo, para a pasta **Downloads**) e dê dois cliques nele.
+1. Copie o arquivo **Checklist-Digital-Setup-1.5.6.exe** para o computador (por exemplo, para a pasta **Downloads**) e dê dois cliques nele.
 2. Se aparecer a tela azul *“O Windows protegeu o computador”*, clique em **Mais informações** e depois em **Executar assim mesmo**. O aviso aparece porque o instalador é interno da empresa.
 3. Se o instalador perguntar para quem instalar, escolha **Somente para mim**. Assim não é preciso senha de administrador.
 4. Confirme a pasta de instalação (a sugerida pode ser mantida) e clique em **Instalar**.
@@ -458,6 +458,8 @@ Logo abaixo do campo de seleção da ficha há uma fileira de ícones:
 | Impressora | Imprimir | Gera a ficha em PDF para imprimir ou salvar. |
 | Relógio | Histórico | Abre o Histórico de Inspeções (veja 10.8). |
 | QR | Ler QR do equipamento | Abre a câmera para ler a etiqueta do equipamento (veja 11.3). |
+
+Os ícones **Clonar**, **Editar** e **Excluir** só aparecem para quem tem a permissão de cadastrar, editar ou excluir checklists, respectivamente.
 
 O botão **Limpar Ficha**, no cabeçalho, apaga na hora todas as respostas e observações ainda não gravadas, **sem pedir confirmação**. Use com cuidado.
 
