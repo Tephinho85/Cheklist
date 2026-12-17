@@ -595,7 +595,7 @@ As fotos ficam guardadas no **servidor**: aparecem em qualquer aparelho e não s
 ### 12.6 Imprimir, reenviar e-mail e excluir
 
 - **Imprimir OS**: gera o documento da OS para imprimir ou salvar em PDF.
-- **Reenviar e-mail**: coloca o e-mail da OS de novo na fila para o gestor. Use quando a etiqueta mostrar FALHOU, ou quando o gestor disser que não recebeu. Se o e-mail já tinha sido enviado, o aplicativo pede confirmação antes. Depois, acompanhe a etiqueta **E-mail**.
+- **Reenviar e-mail**: coloca o e-mail da OS de novo na fila para o gestor. Use quando a etiqueta mostrar FALHOU, ou quando o gestor disser que não recebeu. Se o e-mail já tinha sido enviado, o aplicativo pede confirmação antes. Depois, acompanhe a etiqueta **E-mail**: com a tela aberta, ela muda sozinha para ENVIADA em alguns segundos, sem precisar sair e voltar.
 - **Lixeira** (só com permissão de excluir OS): apaga a OS depois de confirmação. As notificações ligadas a ela também são removidas.
 
 ## 13. Manutenção preventiva

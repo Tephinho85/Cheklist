@@ -25,6 +25,11 @@ import { ehFalhaDeConexao } from '../../utils/offline';
 import { EquipamentoService } from '../../services/equipamento.service';
 import { Equipamento } from '../../models/equipamento.model';
 
+/** De quanto em quanto tempo a tela reconsulta as OS enquanto um e-mail está na fila. */
+const INTERVALO_CONSULTA_EMAIL_MS = 10_000;
+/** Por quanto tempo a tela acompanha a fila de e-mails depois de carregar a lista. */
+const ACOMPANHAR_EMAIL_MS = 3 * 60 * 1000;
+
 @Component({
   selector: 'app-ordens-servico',
   templateUrl: './ordens-servico.page.html',
@@ -57,6 +62,9 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
   /** OS cujo pedido de reenvio do e-mail ainda está em andamento (evita toques repetidos). */
   readonly reenviandoEmail = new Set<string>();
   private temporizadorLembretes?: ReturnType<typeof setInterval>;
+  /** Reconsulta a lista enquanto há e-mail PENDENTE, para a etiqueta mudar sem recarregar a tela. */
+  private temporizadorEmail?: ReturnType<typeof setTimeout>;
+  private acompanharEmailAte = 0;
   private primeiraEntrada = true;
 
   private readonly fb = inject(FormBuilder);
@@ -112,6 +120,7 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     if (this.temporizadorLembretes) clearInterval(this.temporizadorLembretes);
+    this.pararAcompanhamentoEmail();
     Object.values(this.urlsFoto).forEach(url => URL.revokeObjectURL(url));
     this.limparFotoNovaOs();
   }
@@ -360,6 +369,7 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
       this.solicitacoes = await this.storage.getSolicitacoes();
       this.erroCarregamento = '';
       this.changeDetector.markForCheck();
+      if (this.temEmailPendente()) this.acompanharEnvioEmail();
     } catch (error: any) {
       console.error('Erro ao carregar ordens de serviço:', error);
       this.solicitacoes = [];
@@ -376,6 +386,38 @@ export class OrdensServicoPage implements OnInit, OnDestroy {
       return;
     }
     await this.atualizarDados();
+  }
+
+  ionViewWillLeave(): void {
+    this.pararAcompanhamentoEmail();
+  }
+
+  private temEmailPendente(): boolean {
+    return this.solicitacoes.some(solicitacao => solicitacao.notificacaoStatus === 'PENDENTE');
+  }
+
+  /** Acompanha o envio por até 3 minutos a partir da última vez que a lista foi carregada pelo usuário. */
+  private acompanharEnvioEmail(): void {
+    this.acompanharEmailAte = Date.now() + ACOMPANHAR_EMAIL_MS;
+    if (!this.temporizadorEmail) this.agendarConsultaEmail();
+  }
+
+  private agendarConsultaEmail(): void {
+    this.temporizadorEmail = setTimeout(async () => {
+      this.temporizadorEmail = undefined;
+      try {
+        this.solicitacoes = await this.storage.getSolicitacoes();
+        this.changeDetector.markForCheck();
+      } catch {
+        // Consulta de fundo: uma falha passageira não merece aviso; a próxima tenta de novo.
+      }
+      if (this.temEmailPendente() && Date.now() < this.acompanharEmailAte) this.agendarConsultaEmail();
+    }, INTERVALO_CONSULTA_EMAIL_MS);
+  }
+
+  private pararAcompanhamentoEmail(): void {
+    if (this.temporizadorEmail) clearTimeout(this.temporizadorEmail);
+    this.temporizadorEmail = undefined;
   }
 
   private async atualizarDados(): Promise<void> {

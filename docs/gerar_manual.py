@@ -830,7 +830,8 @@ bullets([
     "<b>Imprimir OS</b>: gera o documento da OS para imprimir ou salvar em PDF.",
     "<b>Reenviar e-mail</b>: coloca o e-mail da OS de novo na fila para o gestor. Use quando a etiqueta mostrar "
     "FALHOU, ou quando o gestor disser que não recebeu. Se o e-mail já tinha sido enviado, o aplicativo pede "
-    "confirmação antes. Depois, acompanhe a etiqueta <b>E-mail</b>.",
+    "confirmação antes. Depois, acompanhe a etiqueta <b>E-mail</b>: com a tela aberta, ela muda sozinha para "
+    "ENVIADA em alguns segundos, sem precisar sair e voltar.",
     "<b>Lixeira</b> (só com permissão de excluir OS): apaga a OS depois de confirmação. As notificações ligadas a ela também são removidas.",
 ])
 
