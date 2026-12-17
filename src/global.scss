@@ -32,6 +32,14 @@ ion-header > ion-toolbar {
     --color: var(--ion-color-primary-contrast);
     color: var(--ion-color-primary-contrast);
   }
+
+  // Segmento no cabeçalho vermelho: por padrão o Ionic pinta a opção marcada com a cor
+  // primária (vermelho sobre vermelho, invisível). Aqui ela fica branca e as demais, translúcidas.
+  ion-segment-button {
+    --color: rgba(var(--ion-color-primary-contrast-rgb), 0.75);
+    --color-checked: var(--ion-color-primary-contrast);
+    --indicator-color: var(--ion-color-primary-contrast);
+  }
 }
 
 .page-container {
