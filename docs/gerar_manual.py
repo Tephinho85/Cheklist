@@ -322,7 +322,7 @@ H2("3.2 Formas de usar o aplicativo")
 T("O Checklist Digital tem as mesmas telas e os mesmos dados em qualquer forma de uso. Tudo o que é gravado em uma "
   "delas aparece nas outras, porque as informações ficam no servidor da empresa.")
 table(["Forma de uso", "Arquivo de instalação", "Requisitos"], [
-    ["<b>Celular ou tablet Android</b>", "Checklist-Digital-v01.05.00-2026.apk", "Android 7.0 ou mais recente. Câmera para ler o QR dos equipamentos e tirar fotos."],
+    ["<b>Celular ou tablet Android</b>", "Checklist-Digital-v01.05.01-2026.apk", "Android 7.0 ou mais recente. Câmera para ler o QR dos equipamentos e tirar fotos."],
     ["<b>Computador Windows</b>", "Checklist-Digital-Setup-1.5.1.exe", "Windows 10 ou 11 (64 bits) com internet."],
     ["<b>Navegador</b>", "Não precisa instalar.", "Link fornecido pela empresa (Chrome ou Edge recomendados)."],
 ], [45, 68, 57])
@@ -334,7 +334,7 @@ H2("3.3 Instalar no celular Android")
 T("Como o aplicativo é da empresa e não está na Play Store, a instalação é feita pelo arquivo <b>.apk</b>. "
   "Na primeira vez, o Android pede uma autorização extra. Isso é normal.")
 steps([
-    "Abra no celular a mensagem, o e-mail ou a pasta onde está o arquivo <b>Checklist-Digital-v01.05.00-2026.apk</b> e toque nele para baixar.",
+    "Abra no celular a mensagem, o e-mail ou a pasta onde está o arquivo <b>Checklist-Digital-v01.05.01-2026.apk</b> e toque nele para baixar.",
     "Quando o download terminar, toque em <b>Abrir</b> (ou abra o arquivo pelo app <b>Arquivos</b>, na pasta <b>Downloads</b>).",
     "Se aparecer o aviso <i>“Por segurança, seu telefone não tem permissão para instalar apps desconhecidos desta fonte”</i>, toque em <b>Configurações</b>, ligue a opção <b>Permitir desta fonte</b> e volte com a seta do celular.",
     "Toque em <b>Instalar</b>.",

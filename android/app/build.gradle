@@ -7,8 +7,8 @@ android {
         applicationId "br.com.checklistdigital.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "01.05.00-2026"
+        versionCode 3
+        versionName "01.05.01-2026"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

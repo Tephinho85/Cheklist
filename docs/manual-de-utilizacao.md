@@ -81,7 +81,7 @@ O Checklist Digital tem as mesmas telas e os mesmos dados em qualquer forma de u
 
 | Forma de uso | Arquivo de instalação | Requisitos |
 | --- | --- | --- |
-| **Celular ou tablet Android** | Checklist-Digital-v01.05.00-2026.apk | Android 7.0 ou mais recente. Câmera para ler o QR dos equipamentos e tirar fotos. |
+| **Celular ou tablet Android** | Checklist-Digital-v01.05.01-2026.apk | Android 7.0 ou mais recente. Câmera para ler o QR dos equipamentos e tirar fotos. |
 | **Computador Windows** | Checklist-Digital-Setup-1.5.1.exe | Windows 10 ou 11 (64 bits) com internet. |
 | **Navegador** | Não precisa instalar. | Link fornecido pela empresa (Chrome ou Edge recomendados). |
 
@@ -95,7 +95,7 @@ Os arquivos de instalação são distribuídos pela TI ou pelo responsável pelo
 
 Como o aplicativo é da empresa e não está na Play Store, a instalação é feita pelo arquivo **.apk**. Na primeira vez, o Android pede uma autorização extra. Isso é normal.
 
-1. Abra no celular a mensagem, o e-mail ou a pasta onde está o arquivo **Checklist-Digital-v01.05.00-2026.apk** e toque nele para baixar.
+1. Abra no celular a mensagem, o e-mail ou a pasta onde está o arquivo **Checklist-Digital-v01.05.01-2026.apk** e toque nele para baixar.
 2. Quando o download terminar, toque em **Abrir** (ou abra o arquivo pelo app **Arquivos**, na pasta **Downloads**).
 3. Se aparecer o aviso *“Por segurança, seu telefone não tem permissão para instalar apps desconhecidos desta fonte”*, toque em **Configurações**, ligue a opção **Permitir desta fonte** e volte com a seta do celular.
 4. Toque em **Instalar**.
