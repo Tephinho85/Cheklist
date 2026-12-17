@@ -157,8 +157,12 @@ Além do nível, cada usuário recebe permissões individuais: quais telas pode 
 1. Abra o aplicativo pelo ícone **Checklist Digital** (no celular ou no computador) ou pelo link no navegador.
 2. No campo **Usuário ou E-mail**, digite seu usuário (não importa se em maiúsculas ou minúsculas).
 3. No campo **Senha**, digite sua senha. Para conferir o que digitou, toque no ícone do **olho** ao lado do campo.
-4. Toque em **ENTRAR NO SISTEMA**. O botão só fica disponível quando os dois campos estão preenchidos.
+4. Toque em **ENTRAR NO SISTEMA**. O botão só fica disponível quando os dois campos estão preenchidos. Enquanto o aplicativo confere seus dados, o botão mostra **ENTRANDO...** e fica bloqueado.
 5. Aparece a mensagem *“Login realizado com sucesso!”* e o aplicativo abre a tela **Cadastrar Checklist**.
+
+> **Primeiro acesso do dia pode demorar**
+>
+> Quando o sistema fica um tempo sem uso, o servidor “adormece” e leva até 1 minuto para voltar. Se o login demorar mais de 5 segundos, aparece o aviso *“Conectando ao servidor... O primeiro acesso depois de um tempo sem uso pode levar até 1 minuto. Não feche o aplicativo.”* Aguarde: o aplicativo tenta de novo sozinho e entra assim que o servidor responder. Não é preciso tocar no botão outra vez. Durante o expediente (segunda a sábado, das 6h às 19h) o servidor é mantido acordado e essa espera é rara.
 
 #### Se não conseguir entrar
 
@@ -166,6 +170,7 @@ Além do nível, cada usuário recebe permissões individuais: quais telas pode 
 | --- | --- |
 | Usuário ou senha inválidos. | Confira o que digitou. Se a conta foi desativada, ela também não entra: fale com um supervisor. |
 | Erro de conexão com o servidor. | O aplicativo não conseguiu falar com o servidor. Verifique sua conexão e tente de novo em alguns instantes. Se precisar trabalhar assim mesmo, veja abaixo. |
+| O servidor não respondeu a tempo. Verifique a internet e tente novamente. | O aplicativo esperou cerca de 1 minuto e meio sem resposta. Confira a internet do aparelho e toque em entrar de novo. |
 
 #### Entrar sem internet
 
@@ -760,8 +765,9 @@ Para estes indicadores, **falha** é uma OS corretiva (de checklist ou avulsa) a
 | O que aconteceu | O que fazer |
 | --- | --- |
 | Não consigo entrar. | Confira usuário e senha. Se a conta estiver inativa ou você esqueceu a senha, procure um supervisor ou a TI. |
-| “Erro de conexão com o servidor.” no celular ou no computador. | Confira se o aparelho está com internet (abra qualquer site). Se estiver, aguarde 1 minuto e tente de novo (veja a linha abaixo). Para trabalhar assim mesmo, use **Sem internet: continuar como …** (capítulo 4). |
-| O primeiro acesso demora ou dá erro de conexão. | Quando o sistema fica um tempo sem uso, o servidor “adormece” e leva até 1 minuto para voltar. Aguarde e tente entrar de novo; depois disso ele responde normalmente. |
+| “Erro de conexão com o servidor.” no celular ou no computador. | Confira se o aparelho está com internet (abra qualquer site). Se estiver, tente de novo em alguns instantes. Para trabalhar assim mesmo, use **Sem internet: continuar como …** (capítulo 4). |
+| O primeiro acesso demora e aparece “Conectando ao servidor...”. | Quando o sistema fica um tempo sem uso, o servidor “adormece” e leva até 1 minuto para voltar. Não feche o aplicativo nem toque de novo no botão: ele tenta sozinho e entra assim que o servidor responder. Depois disso ele responde normalmente. |
+| “O servidor não respondeu a tempo.” | O servidor não respondeu em cerca de 1 minuto e meio. Confira a internet do aparelho e tente entrar de novo. Para trabalhar assim mesmo, use **Sem internet: continuar como …** (capítulo 4). |
 | O celular não deixa instalar o .apk. | Autorize a instalação de apps desta fonte (passo 3 de 3.3). Se o Play Protect bloquear, use **Mais detalhes › Instalar assim mesmo**. |
 | “App não instalado” ao atualizar no celular. | Primeiro confira em **Sincronização** que não há pendências. Depois desinstale a versão anterior e instale o novo .apk. |
 | O Windows bloqueou o instalador. | Na tela “O Windows protegeu o computador”, clique em **Mais informações › Executar assim mesmo**. Se o antivírus da empresa bloquear, procure a TI. |
